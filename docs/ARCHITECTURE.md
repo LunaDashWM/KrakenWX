@@ -190,6 +190,13 @@ Protocol extensions that add surface state (viewporter and those that follow) wr
 `Surface::pending()` and may refuse a commit through `Surface::validating`. linux-dmabuf v5
 shares a sealed format table and names the render device in its feedback; a new buffer is
 imported once through the compositor's check before the client gets it.
+`OutputGlobal` is a wl_output (v4) described by plain `OutputInfo`, so any backend can
+publish one; removed globals linger five seconds for clients still binding them.
+xdg-output follows its updates. `PresentationTime` moves feedback with the surface's
+commits: the compositor says which output a frame showing the surface went to
+(`submitted`) and passes that output's `Presentation` on (`presented`); content replaced
+before it was shown is discarded. Fractional scale sends `Surface::preferredScale()` as
+is, and wl_surface gets it rounded up.
 `output/` applies `OutputState` atomically (test, then commit) and schedules frames in
 three present modes: vsync, async (tearing) and adaptive (VRR).
 `predictPresentation()` gives the vblank a frame committed now will reach, which is the

@@ -115,8 +115,10 @@ public:
   void sendFrameDone(std::uint32_t milliseconds);
   void sendEnter(wl_resource *output);
   void sendLeave(wl_resource *output);
-  int preferredScale() const { return preferredScale_; }
-  void setPreferredScale(int scale);
+  // The scale the compositor wants buffers at (that of the outputs it is
+  // on); wl_surface gets it rounded up, fractional-scale exactly.
+  double preferredScale() const { return preferredScale_; }
+  void setPreferredScale(double scale);
 
   // Before a commit is taken: protocol extensions check `pending` and set
   // the flag to false after posting an error.
@@ -124,6 +126,7 @@ public:
   // After a commit became current (also for cached subsurface states).
   Signal<> committed;
   Signal<Subsurface &> newSubsurface;
+  Signal<> preferredScaleChanged;
   Signal<> destroying;
 
 private:
@@ -147,7 +150,7 @@ private:
   std::vector<Subsurface *> stack_{nullptr};
   std::vector<Subsurface *> pendingStack_{nullptr};
   Subsurface *subsurface_ = nullptr;
-  int preferredScale_ = 1;
+  double preferredScale_ = 1;
 };
 
 // wl_subsurface: a surface placed relative to its parent and stacked with it.

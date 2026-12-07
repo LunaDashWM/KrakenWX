@@ -147,16 +147,23 @@ if(KRAKENWX_WAYLAND)
         src/wayland/server/Surface.cpp
         src/wayland/server/SurfaceTree.cpp
         src/wayland/server/XdgShell.cpp
+        src/wayland/server/OutputGlobal.cpp
+        src/wayland/server/protocols/FractionalScale.cpp
         src/wayland/server/protocols/LinuxDmabuf.cpp
+        src/wayland/server/protocols/PresentationTime.cpp
         src/wayland/server/protocols/SinglePixelBuffer.cpp
         src/wayland/server/protocols/Viewporter.cpp
+        src/wayland/server/protocols/XdgOutput.cpp
         src/wayland/session/Session.cpp)
     add_library(KrakenWX::wayland ALIAS krakenwx-wayland)
     krakenwx_protocols(krakenwx-wayland
         stable/linux-dmabuf/linux-dmabuf-v1.xml
+        stable/presentation-time/presentation-time.xml
         stable/viewporter/viewporter.xml
         stable/xdg-shell/xdg-shell.xml
-        staging/single-pixel-buffer/single-pixel-buffer-v1.xml)
+        staging/fractional-scale/fractional-scale-v1.xml
+        staging/single-pixel-buffer/single-pixel-buffer-v1.xml
+        unstable/xdg-output/xdg-output-unstable-v1.xml)
     target_link_libraries(krakenwx-wayland
         PUBLIC krakenwx-common PkgConfig::KRAKENWX_WAYLAND_SERVER
         PRIVATE krakenwx-warnings PkgConfig::KRAKENWX_DRM PkgConfig::KRAKENWX_SESSION)

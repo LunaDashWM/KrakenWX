@@ -371,13 +371,18 @@ void Surface::sendLeave(wl_resource *output) {
     wl_surface_send_leave(resource_, output);
 }
 
-void Surface::setPreferredScale(int scale) {
+void Surface::setPreferredScale(double scale) {
   if (scale == preferredScale_)
     return;
+  const auto rounded = [](double s) {
+    return static_cast<std::int32_t>(std::ceil(s));
+  };
+  const bool integerChanged = rounded(scale) != rounded(preferredScale_);
   preferredScale_ = scale;
-  if (wl_resource_get_version(resource_) >=
-      WL_SURFACE_PREFERRED_BUFFER_SCALE_SINCE_VERSION)
-    wl_surface_send_preferred_buffer_scale(resource_, scale);
+  if (integerChanged && wl_resource_get_version(resource_) >=
+                            WL_SURFACE_PREFERRED_BUFFER_SCALE_SINCE_VERSION)
+    wl_surface_send_preferred_buffer_scale(resource_, rounded(scale));
+  preferredScaleChanged.emit();
 }
 
 struct SubsurfaceProtocol {

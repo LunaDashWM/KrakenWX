@@ -113,6 +113,8 @@ target_link_libraries(krakenwx-common
 if(KRAKENWX_WAYLAND)
     pkg_check_modules(KRAKENWX_WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)
     add_library(krakenwx-wayland
+        src/wayland/backend/headless/Headless.cpp
+        src/wayland/output/Output.cpp
         src/wayland/server/Display.cpp)
     add_library(KrakenWX::wayland ALIAS krakenwx-wayland)
     target_link_libraries(krakenwx-wayland

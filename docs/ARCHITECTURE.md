@@ -182,7 +182,9 @@ be updated after the frame is submitted. `seat/` and `input/`
 implement one seat with LunaDash's focus model on libinput and xkbcommon, with typed
 device configuration (accel profile and speed, tap, natural scroll, disable-while-typing).
 `backend/drm` is atomic KMS only, with libseat, udev and libdisplay-info. Multi-GPU is
-out of scope for now.
+out of scope for now. `backend/headless` refreshes outputs on a timerfd aligned to a
+vblank grid, so frame pacing, presentation feedback and tearing can be tested without a
+display.
 
 ### x11 session
 `connection/` connects to Xorg and requires Composite, Damage, XFixes, Present, RandR,

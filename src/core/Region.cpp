@@ -40,6 +40,15 @@ bool Region::contains(Point point) const {
                                         nullptr);
 }
 
+bool Region::intersects(const Rect &rect) const {
+  if (rect.isEmpty())
+    return false;
+  pixman_box32_t box{rect.x(), rect.y(), rect.x() + rect.width(),
+                     rect.y() + rect.height()};
+  return pixman_region32_contains_rectangle(
+             const_cast<pixman_region32_t *>(&region_), &box) != PIXMAN_REGION_OUT;
+}
+
 void Region::clear() { pixman_region32_clear(&region_); }
 
 void Region::add(const Rect &rect) {

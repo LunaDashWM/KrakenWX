@@ -23,6 +23,7 @@ public:
   Rect bounds() const;
   std::span<const pixman_box32_t> boxes() const;
   bool contains(Point point) const;
+  bool intersects(const Rect &rect) const;
 
   void clear();
   void add(const Rect &rect);

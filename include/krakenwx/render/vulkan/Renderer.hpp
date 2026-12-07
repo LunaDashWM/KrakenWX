@@ -12,6 +12,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -67,6 +68,8 @@ public:
 
   // Makes the GPU wait for `syncFile` (a client buffer's acquire fence).
   void waitFor(UniqueFd syncFile);
+  // Limits the following draws (not clears) to `clip`, in target pixels.
+  void setClip(std::optional<Rect> clip) { clip_ = clip; }
   void clear(const Color &color);
   void drawTexture(Texture &texture, const TextureDraw &draw);
   void drawRect(const RectDraw &draw);
@@ -94,6 +97,7 @@ private:
   int width_ = 0;
   int height_ = 0;
   std::vector<Rect> damage_;
+  std::optional<Rect> clip_;
   Mat3 projection_;
   VkCommandBuffer pre_ = VK_NULL_HANDLE;
   VkCommandBuffer main_ = VK_NULL_HANDLE;

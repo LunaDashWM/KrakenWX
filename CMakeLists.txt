@@ -77,6 +77,9 @@ add_library(krakenwx-common
     src/render/gles/Egl.cpp
     src/render/gles/Renderer.cpp
     src/render/vulkan/Renderer.cpp
+    src/scene/Node.cpp
+    src/scene/Painter.cpp
+    src/scene/Scene.cpp
     ${KRAKENWX_GENERATED}/ShaderSources.hpp
     ${KRAKENWX_SPIRV})
 add_library(KrakenWX::common ALIAS krakenwx-common)

@@ -157,10 +157,20 @@ stages of that colour pipeline. Damage-aware passes, dmabuf import without copie
 readback for thumbnails and capture.
 
 ### scene
-A retained tree of nodes (`Tree`, `Buffer`, `Rect`, `SurfaceTree`) carrying transforms,
-opacity, clips, effects, input regions and per-output damage. Each frame the scene decides
-whether an output can use direct scanout (planes or unredirection) before falling back to
-composition. See below for what it adds over wlroots.
+A retained tree of nodes (`Tree`, `BufferNode`, `RectNode`) carrying 4×4 transforms about
+an origin, opacity, clips with rounded corners, input regions and opaque regions. Whoever
+creates a node owns it; a node whose tree goes first is detached until reparented. Changes
+damage every `Output` (position, size, scale, transform, optional linear encoding) in
+buffer pixels, through every transform and clip, and each output keeps three frames of
+history so buffers of any age repaint only what they miss. `Output::collect` lists what
+an output shows; `Output::scanoutCandidate` names the buffer to scan out when one opaque
+dmabuf covers the output texel for texel. `Painter<Renderer>` paints outputs with either
+renderer: it culls what opaque nodes hide, renders trees that need it (group opacity over
+several leaves, rounded or non-rectilinear clips, or `setLayer`) into cached layers that
+repaint only their damage, composes in FP16 linear light when the output has an encoding,
+and captures any subtree into a thumbnail. `Snapshot` copies a subtree keeping its buffers
+locked. `Scene::nodeAt` hit-tests through transforms and clips. `SurfaceTree` (a surface
+and its subsurfaces) comes with the Wayland server.
 
 ### wayland session
 `server/` owns the `wl_display`, clients, `wl_surface` state (double-buffered, explicit
@@ -280,10 +290,10 @@ its copies until it switches to the library.
 | `core/templates/Feature.hpp`, `Renderer.hpp` | `render/Renderer.hpp` concept | renderer |
 | `renderer/opengl/*` (GL dispatch, shaders, programs, textures, framebuffers) | `render/gles/` | renderer |
 | `renderer/opengl/shaders/*`, `blur/BlurPass` | `render/shaders/`, scene blur | renderer |
-| `renderer/clip/CornerGeometry` | rounded-corner effect | scene |
+| `renderer/clip/CornerGeometry` | replaced by SDF corners on leaves and tree clips | scene (done) |
 | `renderer/color/NightColor` | colour-pipeline night-light stage | renderer |
 | `renderer/blur/SceneBackdrop`, `WindowGlass` | backdrop blur effect | scene |
-| `renderer/capture/ThumbnailReadback` | scene readback | scene |
+| `renderer/capture/ThumbnailReadback` | `scene::Painter::capture` | scene (done) |
 
 Each piece moves with the module that first uses it, so nothing sits in the library
 unbuilt or untested. Policy stays in LunaDash: window animation profiles, templates and

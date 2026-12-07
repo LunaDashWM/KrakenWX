@@ -11,9 +11,11 @@ LunaDash has two sessions, and KrakenWX one library for each:
 - **X11 session** (`KrakenWX::x11`): Xorg is the display server and LunaDash its
   compositing window manager.
 
-The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The library is at its
-beginning: the event loop, signals, logging, springs, the Wayland display and the X11
-connection exist; everything else follows the migration order in that document.
+The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). So far there are the event
+loop, signals, logging, springs, buffers and GBM allocation, sync timelines, the OpenGL ES
+and Vulkan renderers, the scene (transforms, damage, layers, snapshots, capture), the
+Wayland display and the X11 connection; the rest follows the migration order in that
+document.
 
 ## Building
 

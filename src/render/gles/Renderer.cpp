@@ -360,7 +360,8 @@ Pass::Pass(Renderer &renderer, GLuint framebuffer, int width, int height,
 }
 
 void Pass::forEachDamage(const Mat3 &transform, auto &&draw) {
-  const Rect bounds = quadBounds(transform);
+  const Rect bounds = clip_ ? quadBounds(transform).intersected(*clip_)
+                            : quadBounds(transform);
   for (const auto &rect : damage_) {
     const Rect visible = rect.intersected(bounds);
     if (visible.isEmpty())

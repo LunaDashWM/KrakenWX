@@ -1142,7 +1142,8 @@ Pass::Pass(Renderer &renderer, Texture *target, const Region &damage)
 Pass::Pass(Pass &&other) noexcept
     : renderer_(other.renderer_), target_(std::exchange(other.target_, nullptr)),
       width_(other.width_), height_(other.height_),
-      damage_(std::move(other.damage_)), projection_(other.projection_),
+      damage_(std::move(other.damage_)), clip_(other.clip_),
+        projection_(other.projection_),
       pre_(other.pre_), main_(other.main_), rendering_(other.rendering_),
       sampled_(std::move(other.sampled_)), waits_(std::move(other.waits_)) {}
 
@@ -1214,7 +1215,8 @@ void Pass::use(Texture &texture) {
 }
 
 void Pass::forEachDamage(const Mat3 &transform, auto &&draw) {
-  const Rect bounds = quadBounds(transform);
+  const Rect bounds = clip_ ? quadBounds(transform).intersected(*clip_)
+                            : quadBounds(transform);
   for (const auto &rect : damage_) {
     const Rect visible = rect.intersected(bounds);
     if (visible.isEmpty())

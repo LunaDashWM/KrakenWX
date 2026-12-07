@@ -2,6 +2,7 @@
 
 #include "krakenwx/core/Matrix.hpp"
 
+#include <algorithm>
 #include <array>
 
 namespace kwx::render {
@@ -19,6 +20,10 @@ struct Box {
 // Corner radii in the quad's own units: top-left, top-right, bottom-right,
 // bottom-left.
 using Corners = std::array<float, 4>;
+
+inline bool rounded(const Corners &radii) {
+  return std::ranges::any_of(radii, [](float r) { return r > 0; });
+}
 
 enum class Filter { Linear, Nearest };
 

@@ -41,10 +41,6 @@ inline void set4(float *to, float a, float b, float c, float d) {
   to[3] = d;
 }
 
-inline bool rounded(const Corners &radii) {
-  return std::ranges::any_of(radii, [](float r) { return r > 0; });
-}
-
 inline QuadParams textureParams(const Mat3 &projection, const TextureDraw &draw,
                                 int textureWidth, int textureHeight) {
   const auto width = static_cast<float>(textureWidth);

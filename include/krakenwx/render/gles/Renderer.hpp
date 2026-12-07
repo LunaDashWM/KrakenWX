@@ -5,6 +5,7 @@
 #include "krakenwx/render/gles/Egl.hpp"
 
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -52,7 +53,8 @@ public:
       : renderer_(other.renderer_),
         framebuffer_(std::exchange(other.framebuffer_, 0)),
         width_(other.width_), height_(other.height_),
-        damage_(std::move(other.damage_)), projection_(other.projection_) {}
+        damage_(std::move(other.damage_)), clip_(other.clip_),
+        projection_(other.projection_) {}
   Pass(const Pass &) = delete;
   Pass &operator=(const Pass &) = delete;
   ~Pass() = default;
@@ -63,6 +65,8 @@ public:
 
   // Makes the GPU wait for `syncFile` (a client buffer's acquire fence).
   void waitFor(UniqueFd syncFile);
+  // Limits the following draws (not clears) to `clip`, in target pixels.
+  void setClip(std::optional<Rect> clip) { clip_ = clip; }
   void clear(const Color &color);
   void drawTexture(Texture &texture, const TextureDraw &draw);
   void drawRect(const RectDraw &draw);
@@ -84,6 +88,7 @@ private:
   int width_ = 0;
   int height_ = 0;
   std::vector<Rect> damage_;
+  std::optional<Rect> clip_;
   Mat3 projection_;
 };
 

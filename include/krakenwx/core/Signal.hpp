@@ -83,6 +83,8 @@ public:
     return Connection(node);
   }
 
+  bool empty() const { return !head_; }
+
   void emit(Args... args) {
     Emission emission{head_, emitting_};
     emitting_ = &emission;

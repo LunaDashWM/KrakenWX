@@ -19,49 +19,36 @@ bool Dmabuf::duplicate(Dmabuf &copy) const {
   return true;
 }
 
-Buffer::~Buffer() = default;
-
-void Buffer::drop() {
-  dropped_ = true;
-  destroyIfDone();
-}
+Buffer::~Buffer() { destroying.emit(); }
 
 void Buffer::unlock() {
-  if (--locks_ > 0)
-    return;
-  released.emit();
-  destroyIfDone();
+  if (--locks_ == 0)
+    released.emit();
 }
 
-void Buffer::destroyIfDone() {
-  if (!dropped_ || locks_ > 0)
-    return;
-  destroying.emit();
-  delete this;
-}
-
-Buffer::Owner DmabufBuffer::create(Dmabuf attributes) {
+std::shared_ptr<DmabufBuffer> DmabufBuffer::create(Dmabuf attributes) {
   if (attributes.width <= 0 || attributes.height <= 0 ||
       attributes.planeCount < 1 || attributes.planeCount > 4)
     return nullptr;
-  return Owner(new DmabufBuffer(std::move(attributes)));
+  return std::shared_ptr<DmabufBuffer>(new DmabufBuffer(std::move(attributes)));
 }
 
-Buffer::Owner MemoryBuffer::create(int width, int height,
-                                   std::uint32_t format) {
+std::shared_ptr<MemoryBuffer> MemoryBuffer::create(int width, int height,
+                                                  std::uint32_t format) {
   const auto *info = formatInfo(format);
   if (!info || width <= 0 || height <= 0)
     return nullptr;
-  return Owner(new MemoryBuffer(width, height, format,
-                                width * info->bytesPerPixel));
+  return std::shared_ptr<MemoryBuffer>(
+      new MemoryBuffer(width, height, format, width * info->bytesPerPixel));
 }
 
 std::optional<Pixels> MemoryBuffer::beginAccess() {
   return Pixels{data_.get(), format_, stride_};
 }
 
-Buffer::Owner SolidBuffer::create(std::array<float, 4> premultiplied) {
-  return Owner(new SolidBuffer(premultiplied));
+std::shared_ptr<SolidBuffer>
+SolidBuffer::create(std::array<float, 4> premultiplied) {
+  return std::shared_ptr<SolidBuffer>(new SolidBuffer(premultiplied));
 }
 
 } // namespace kwx::gfx

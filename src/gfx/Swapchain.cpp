@@ -32,7 +32,7 @@ Swapchain::Image Swapchain::acquire() {
                       ? static_cast<int>(sequence_ - chosen->acquired)
                       : 0;
   chosen->acquired = sequence_;
-  return {BufferLock(chosen->buffer.get()), age};
+  return {BufferLock(chosen->buffer), age};
 }
 
 } // namespace kwx::gfx

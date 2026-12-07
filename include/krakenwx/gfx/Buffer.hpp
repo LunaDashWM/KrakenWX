@@ -35,16 +35,12 @@ struct Pixels {
 };
 
 // A buffer shared between a producer (a client, an allocator) and consumers
-// (renderers, KMS). The producer owns it through a Buffer::Owner; consumers hold
-// a BufferLock. `released` fires when the last lock goes; the buffer is
-// destroyed once the producer dropped it and no lock remains.
+// (renderers, KMS). Everyone keeps it alive through a shared_ptr; consumers
+// using its content also hold a BufferLock, and `released` fires when the last
+// lock goes so the producer may reuse or release it.
 class Buffer {
 public:
-  struct Drop {
-    void operator()(Buffer *buffer) const { buffer->drop(); }
-  };
-  using Owner = std::unique_ptr<Buffer, Drop>;
-
+  virtual ~Buffer();
   Buffer(const Buffer &) = delete;
   Buffer &operator=(const Buffer &) = delete;
 
@@ -61,38 +57,33 @@ public:
   }
 
   Signal<> released;
-  // Before the buffer goes: renderers drop textures made from it.
+  // When the buffer goes: renderers drop textures made from it.
   Signal<> destroying;
 
 protected:
   Buffer(int width, int height) : width_(width), height_(height) {}
-  virtual ~Buffer();
 
 private:
   friend class BufferLock;
-  void drop();
-  void lock() { ++locks_; }
   void unlock();
-  void destroyIfDone();
 
   int width_;
   int height_;
   int locks_ = 0;
-  bool dropped_ = false;
 };
 
 class BufferLock {
 public:
   BufferLock() = default;
-  explicit BufferLock(Buffer *buffer) : buffer_(buffer) {
+  explicit BufferLock(std::shared_ptr<Buffer> buffer)
+      : buffer_(std::move(buffer)) {
     if (buffer_)
-      buffer_->lock();
+      ++buffer_->locks_;
   }
   BufferLock(const BufferLock &other) : BufferLock(other.buffer_) {}
-  BufferLock(BufferLock &&other) noexcept
-      : buffer_(std::exchange(other.buffer_, nullptr)) {}
+  BufferLock(BufferLock &&other) noexcept = default;
   BufferLock &operator=(BufferLock other) noexcept {
-    std::swap(buffer_, other.buffer_);
+    swap(other);
     return *this;
   }
   ~BufferLock() {
@@ -100,19 +91,20 @@ public:
       buffer_->unlock();
   }
 
-  Buffer *get() const { return buffer_; }
-  Buffer *operator->() const { return buffer_; }
-  explicit operator bool() const { return buffer_; }
+  Buffer *get() const { return buffer_.get(); }
+  Buffer *operator->() const { return buffer_.get(); }
+  const std::shared_ptr<Buffer> &shared() const { return buffer_; }
+  explicit operator bool() const { return buffer_ != nullptr; }
   void reset() { BufferLock().swap(*this); }
-  void swap(BufferLock &other) noexcept { std::swap(buffer_, other.buffer_); }
+  void swap(BufferLock &other) noexcept { buffer_.swap(other.buffer_); }
 
 private:
-  Buffer *buffer_ = nullptr;
+  std::shared_ptr<Buffer> buffer_;
 };
 
 class DmabufBuffer final : public Buffer {
 public:
-  static Owner create(Dmabuf attributes);
+  static std::shared_ptr<DmabufBuffer> create(Dmabuf attributes);
   const Dmabuf *dmabuf() const override { return &attributes_; }
 
 private:
@@ -125,7 +117,8 @@ private:
 // Pixels in memory the buffer owns; for tests, cursors and readback.
 class MemoryBuffer final : public Buffer {
 public:
-  static Owner create(int width, int height, std::uint32_t format);
+  static std::shared_ptr<MemoryBuffer> create(int width, int height,
+                                              std::uint32_t format);
   std::optional<Pixels> beginAccess() override;
   std::uint8_t *data() { return data_.get(); }
   int stride() const { return stride_; }
@@ -141,7 +134,7 @@ private:
 
 class SolidBuffer final : public Buffer {
 public:
-  static Owner create(std::array<float, 4> premultiplied);
+  static std::shared_ptr<SolidBuffer> create(std::array<float, 4> premultiplied);
   std::optional<std::array<float, 4>> solidColor() const override {
     return color_;
   }

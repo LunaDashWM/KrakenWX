@@ -30,7 +30,7 @@ public:
 
 private:
   struct Slot {
-    Buffer::Owner buffer;
+    std::shared_ptr<Buffer> buffer;
     std::uint64_t acquired = 0;
   };
   static constexpr int kSlots = 4;

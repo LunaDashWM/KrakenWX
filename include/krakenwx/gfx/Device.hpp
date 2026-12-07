@@ -40,7 +40,7 @@ public:
   bool timelines() const { return timelines_; }
 
   // `modifiers` empty: the driver chooses (implicit modifier).
-  Buffer::Owner allocate(int width, int height, std::uint32_t format,
+  std::shared_ptr<Buffer> allocate(int width, int height, std::uint32_t format,
                          std::span<const std::uint64_t> modifiers,
                          std::uint32_t usage);
 

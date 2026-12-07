@@ -10,7 +10,8 @@ namespace {
 
 class GbmBuffer final : public Buffer {
 public:
-  static Owner create(gbm_bo *bo) {
+  // Takes ownership of `bo`.
+  static std::shared_ptr<GbmBuffer> wrap(gbm_bo *bo) {
     Dmabuf attributes;
     attributes.width = static_cast<int>(gbm_bo_get_width(bo));
     attributes.height = static_cast<int>(gbm_bo_get_height(bo));
@@ -26,15 +27,15 @@ public:
         return nullptr;
       }
     }
-    return Owner(new GbmBuffer(bo, std::move(attributes)));
+    return std::shared_ptr<GbmBuffer>(new GbmBuffer(bo, std::move(attributes)));
   }
+  ~GbmBuffer() override { gbm_bo_destroy(bo_); }
   const Dmabuf *dmabuf() const override { return &attributes_; }
 
 private:
   GbmBuffer(gbm_bo *bo, Dmabuf attributes)
       : Buffer(attributes.width, attributes.height), bo_(bo),
         attributes_(std::move(attributes)) {}
-  ~GbmBuffer() override { gbm_bo_destroy(bo_); }
 
   gbm_bo *bo_;
   Dmabuf attributes_;
@@ -78,7 +79,7 @@ std::unique_ptr<Device> Device::openRenderNode() {
 
 Device::~Device() { gbm_device_destroy(gbm_); }
 
-Buffer::Owner Device::allocate(int width, int height, std::uint32_t format,
+std::shared_ptr<Buffer> Device::allocate(int width, int height, std::uint32_t format,
                                std::span<const std::uint64_t> modifiers,
                                std::uint32_t usage) {
   std::uint32_t flags = 0;
@@ -96,7 +97,9 @@ Buffer::Owner Device::allocate(int width, int height, std::uint32_t format,
           : gbm_bo_create_with_modifiers2(
                 gbm_, w, h, format, modifiers.data(),
                 static_cast<unsigned>(modifiers.size()), flags);
-  return bo ? GbmBuffer::create(bo) : nullptr;
+  if (!bo)
+    return nullptr;
+  return GbmBuffer::wrap(bo);
 }
 
 } // namespace kwx::gfx

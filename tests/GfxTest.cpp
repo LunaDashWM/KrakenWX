@@ -26,15 +26,14 @@ static void formats() {
 
 static void lifetimes() {
   int released = 0, destroyed = 0;
-  auto owner = SolidBuffer::create({1, 0, 0, 1});
-  Buffer *raw = owner.get();
-  auto onRelease = raw->released.connect([&] { ++released; });
-  auto onDestroy = raw->destroying.connect([&] { ++destroyed; });
+  std::shared_ptr<Buffer> owner = SolidBuffer::create({1, 0, 0, 1});
+  auto onRelease = owner->released.connect([&] { ++released; });
+  auto onDestroy = owner->destroying.connect([&] { ++destroyed; });
   {
-    BufferLock lock(raw);
+    BufferLock lock(owner);
     BufferLock copy = lock;
     owner.reset();
-    KWX_CHECK(destroyed == 0);
+    KWX_CHECK(destroyed == 0 && released == 0);
   }
   KWX_CHECK(released == 1 && destroyed == 1);
 }

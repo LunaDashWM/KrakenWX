@@ -227,6 +227,124 @@ template <typename Renderer> void paint(gfx::Device &device) {
   KWX_CHECK(!output.scanoutCandidate());
 }
 
+template <typename Renderer> void effects(gfx::Device &device) {
+  auto renderer = Renderer::create(device);
+  KWX_CHECK(renderer);
+  const auto *formats = renderer->renderFormats().find(DRM_FORMAT_ABGR8888);
+  constexpr int size = 64;
+  auto target = device.allocate(size, size, DRM_FORMAT_ABGR8888,
+                                formats->modifiers, gfx::Device::Render);
+  KWX_CHECK(target);
+  gfx::BufferLock lock(target);
+  auto image = gfx::MemoryBuffer::create(size, size, DRM_FORMAT_ABGR8888);
+  Scene scene;
+  Output output(scene);
+  output.setSize(size, size);
+  Painter painter(*renderer);
+  const auto frame = [&] {
+    KWX_CHECK(painter.paint(output, lock, 0));
+    auto pass = renderer->begin(lock, Region());
+    KWX_CHECK(pass.read(Rect(0, 0, size, size), *image));
+    pass.submit();
+  };
+  const auto pixel = [&](int x, int y) {
+    const auto *p = image->data() + y * image->stride() + x * 4;
+    return Rgba{p[0], p[1], p[2], p[3]};
+  };
+
+  // A shadow fades out around its caster.
+  {
+    RectNode caster(scene.root(), 16, 16, {1, 1, 1, 1});
+    caster.setPosition(24, 24);
+    Effects effects;
+    effects.shadow = Shadow{{1, 1, 1, 1}, 8, 0, 0, 0, false};
+    caster.setEffects(effects);
+    frame();
+    const Rgba near = pixel(22, 32);
+    KWX_CHECK(near.r > 40 && near.r < 200);
+    KWX_CHECK(pixel(22, 32).r > pixel(18, 32).r);
+    KWX_CHECK(pixel(2, 2).r < 3);
+    KWX_CHECK(pixel(32, 32).r == 255);
+  }
+  // A border inside a node's edge.
+  {
+    RectNode framed(scene.root(), 20, 20, {0, 0, 1, 1});
+    framed.setPosition(20, 20);
+    Effects effects;
+    effects.border = Border{2, {0, 1, 0, 1}, std::nullopt, 0};
+    framed.setEffects(effects);
+    frame();
+    KWX_CHECK(::near(pixel(20, 30), {0, 255, 0, 255}));
+    KWX_CHECK(::near(pixel(30, 30), {0, 0, 255, 255}));
+  }
+  // Colour transforms on a surface, one effect and two chained.
+  auto red = solid(4, {255, 0, 0, 255});
+  auto swap = std::make_shared<EffectSource>(
+      "vec4 effect() { return sampleImage(uv).bgra; }");
+  {
+    BufferNode surface(scene.root());
+    surface.setBuffer(red);
+    surface.setSize(16, 16);
+    Effects effects;
+    effects.color = render::ColorMatrix::invert();
+    surface.setEffects(effects);
+    frame();
+    KWX_CHECK(::near(pixel(8, 8), {0, 255, 255, 255}));
+    effects.shader = Shader{swap, {}};
+    surface.setEffects(effects);
+    frame();
+    KWX_CHECK(::near(pixel(8, 8), {255, 255, 0, 255}));
+    // Dissolved away, then whole again.
+    effects = {};
+    effects.dissolve = Dissolve{1, 0.05f, 2, 0, {1, 1, 1, 1}};
+    surface.setEffects(effects);
+    frame();
+    KWX_CHECK(::near(pixel(8, 8), {0, 0, 0, 255}));
+    effects.dissolve->progress = 0;
+    surface.setEffects(effects);
+    frame();
+    KWX_CHECK(::near(pixel(8, 8), {255, 0, 0, 255}));
+    // A mesh moved right by 8 draws the surface there.
+    effects = {};
+    effects.mesh = Mesh::grid(2, 2, 16, 16);
+    for (auto &point : effects.mesh->points)
+      point[0] += 8;
+    surface.setEffects(effects);
+    frame();
+    KWX_CHECK(::near(pixel(4, 8), {0, 0, 0, 255}));
+    KWX_CHECK(::near(pixel(20, 8), {255, 0, 0, 255}));
+  }
+  // A tree's whole content inverted through its layer.
+  {
+    Tree group(scene.root());
+    RectNode a(group, 8, 8, {1, 0, 0, 1});
+    RectNode b(group, 8, 8, {0, 1, 0, 1});
+    b.setPosition(8, 0);
+    Effects effects;
+    effects.color = render::ColorMatrix::invert();
+    group.setEffects(effects);
+    frame();
+    KWX_CHECK(::near(pixel(4, 4), {0, 255, 255, 255}));
+    KWX_CHECK(::near(pixel(12, 4), {255, 0, 255, 255}));
+  }
+  // Frosted glass blurs the edge between white and black behind it.
+  {
+    RectNode white(scene.root(), 32, 64, {1, 1, 1, 1});
+    RectNode glass(scene.root(), 24, 24, {0, 0, 0, 0});
+    glass.setPosition(20, 20);
+    Effects effects;
+    effects.backdrop = Blur{3, 2, 1, 0, 1, {}};
+    glass.setEffects(effects);
+    frame();
+    KWX_CHECK(pixel(31, 32).r > 40 && pixel(31, 32).r < 230);
+    KWX_CHECK(pixel(32, 32).r > 20 && pixel(32, 32).r < 215);
+    KWX_CHECK(pixel(10, 32).r == 255 && pixel(54, 32).r == 0);
+    // Unchanged behind: the blur is reused.
+    glass.setPosition(20, 20);
+    KWX_CHECK(painter.paint(output, lock, 1));
+  }
+}
+
 } // namespace
 
 int main() {
@@ -238,4 +356,6 @@ int main() {
   }
   paint<render::gles::Renderer>(*device);
   paint<render::vulkan::Renderer>(*device);
+  effects<render::gles::Renderer>(*device);
+  effects<render::vulkan::Renderer>(*device);
 }

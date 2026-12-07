@@ -1,9 +1,11 @@
 #include "krakenwx/render/vulkan/Renderer.hpp"
 #include "krakenwx/core/Log.hpp"
 
+#include "ShaderSources.hpp"
 #include "render/Parameters.hpp"
 
 #include <drm_fourcc.h>
+#include <shaderc/shaderc.h>
 #include <sys/sysmacros.h>
 
 #include <algorithm>
@@ -114,9 +116,12 @@ std::uint8_t toByte(float value) {
 int bytesPerTexel(VkFormat format) {
   switch (format) {
   case VK_FORMAT_R16G16B16A16_SFLOAT:
-  case VK_FORMAT_R16G16B16A16_UNORM: return 8;
-  case VK_FORMAT_R5G6B5_UNORM_PACK16: return 2;
-  default: return 4;
+  case VK_FORMAT_R16G16B16A16_UNORM:
+    return 8;
+  case VK_FORMAT_R5G6B5_UNORM_PACK16:
+    return 2;
+  default:
+    return 4;
   }
 }
 
@@ -124,8 +129,10 @@ int bytesPerTexel(VkFormat format) {
 std::array<std::uint8_t, 4> unpack(VkFormat format, const std::uint8_t *p) {
   std::uint32_t word;
   switch (format) {
-  case VK_FORMAT_R8G8B8A8_UNORM: return {p[0], p[1], p[2], p[3]};
-  case VK_FORMAT_B8G8R8A8_UNORM: return {p[2], p[1], p[0], p[3]};
+  case VK_FORMAT_R8G8B8A8_UNORM:
+    return {p[0], p[1], p[2], p[3]};
+  case VK_FORMAT_B8G8R8A8_UNORM:
+    return {p[2], p[1], p[0], p[3]};
   case VK_FORMAT_A2B10G10R10_UNORM_PACK32:
     std::memcpy(&word, p, 4);
     return {static_cast<std::uint8_t>((word & 0x3ff) >> 2),
@@ -159,7 +166,8 @@ std::array<std::uint8_t, 4> unpack(VkFormat format, const std::uint8_t *p) {
             static_cast<std::uint8_t>(((v >> 5) & 0x3f) * 255 / 63),
             static_cast<std::uint8_t>((v & 0x1f) * 255 / 31), 255};
   }
-  default: return {0, 0, 0, 0};
+  default:
+    return {0, 0, 0, 0};
   }
 }
 
@@ -233,16 +241,17 @@ bool Renderer::createInstance() {
     return false;
   }
   if (debugUtils) {
-    procs_->createMessenger = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
-        vkGetInstanceProcAddr(instance_, "vkCreateDebugUtilsMessengerEXT"));
+    procs_->createMessenger =
+        reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
+            vkGetInstanceProcAddr(instance_, "vkCreateDebugUtilsMessengerEXT"));
     procs_->destroyMessenger =
         reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
-            vkGetInstanceProcAddr(instance_, "vkDestroyDebugUtilsMessengerEXT"));
+            vkGetInstanceProcAddr(instance_,
+                                  "vkDestroyDebugUtilsMessengerEXT"));
     VkDebugUtilsMessengerCreateInfoEXT messenger{
         VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
-    messenger.messageSeverity =
-        VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT |
-        VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT;
+    messenger.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT |
+                                VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT;
     messenger.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT |
                             VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
                             VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
@@ -283,11 +292,10 @@ bool Renderer::pickDevice(gfx::Device &device) {
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
     properties.pNext = &drm;
     vkGetPhysicalDeviceProperties2(candidate, &properties);
-    const bool same =
-        (drm.hasPrimary && drm.primaryMajor == wantedMajor &&
-         drm.primaryMinor == wantedMinor) ||
-        (drm.hasRender && drm.renderMajor == wantedMajor &&
-         drm.renderMinor == wantedMinor);
+    const bool same = (drm.hasPrimary && drm.primaryMajor == wantedMajor &&
+                       drm.primaryMinor == wantedMinor) ||
+                      (drm.hasRender && drm.renderMajor == wantedMajor &&
+                       drm.renderMinor == wantedMinor);
     if (!same)
       continue;
     if (properties.properties.apiVersion < VK_API_VERSION_1_3) {
@@ -305,6 +313,7 @@ bool Renderer::pickDevice(gfx::Device &device) {
     if (!complete)
       return false;
     physical_ = candidate;
+    pushConstantSize_ = properties.properties.limits.maxPushConstantsSize;
     logInfo("Vulkan renderer: %s, %s %s", properties.properties.deviceName,
             driver.driverName, driver.driverInfo);
     vkGetPhysicalDeviceMemoryProperties(physical_, &memory_);
@@ -332,11 +341,10 @@ bool Renderer::createDevice() {
   std::vector<VkExtensionProperties> available(extensionCount);
   vkEnumerateDeviceExtensionProperties(physical_, nullptr, &extensionCount,
                                        available.data());
-  const bool globalPriority =
-      std::ranges::any_of(available, [](const auto &e) {
-        return std::string_view(e.extensionName) ==
-               VK_KHR_GLOBAL_PRIORITY_EXTENSION_NAME;
-      });
+  const bool globalPriority = std::ranges::any_of(available, [](const auto &e) {
+    return std::string_view(e.extensionName) ==
+           VK_KHR_GLOBAL_PRIORITY_EXTENSION_NAME;
+  });
   std::vector<const char *> extensions;
   for (const auto name : kDeviceExtensions)
     extensions.push_back(name.data());
@@ -431,9 +439,8 @@ void Renderer::queryFormats() {
         VkImageFormatProperties2 result{
             VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
         result.pNext = &externalProperties;
-        return vkGetPhysicalDeviceImageFormatProperties2(physical_, &info,
-                                                         &result) ==
-                   VK_SUCCESS &&
+        return vkGetPhysicalDeviceImageFormatProperties2(
+                   physical_, &info, &result) == VK_SUCCESS &&
                (externalProperties.externalMemoryProperties
                     .externalMemoryFeatures &
                 VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT);
@@ -452,24 +459,32 @@ void Renderer::queryFormats() {
 }
 
 bool Renderer::createPipelineObjects() {
-  VkDescriptorSetLayoutBinding binding{};
-  binding.binding = 0;
-  binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-  binding.descriptorCount = 1;
-  binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+  VkDescriptorSetLayoutBinding bindings[2]{};
+  for (std::uint32_t i = 0; i < 2; ++i) {
+    bindings[i].binding = i;
+    bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    bindings[i].descriptorCount = 1;
+    bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+  }
   VkDescriptorSetLayoutCreateInfo setInfo{
       VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
   setInfo.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
-  setInfo.bindingCount = 1;
-  setInfo.pBindings = &binding;
+  setInfo.bindingCount = 2;
+  setInfo.pBindings = bindings;
   if (vkCreateDescriptorSetLayout(device_, &setInfo, nullptr, &setLayout_) !=
       VK_SUCCESS)
     return false;
 
   VkPushConstantRange constants{};
-  constants.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-  constants.size = sizeof(QuadParams);
+  constants.stageFlags =
+      VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+  // Effects need more than the 128 bytes every device has.
   static_assert(sizeof(QuadParams) <= 128 && sizeof(EncodeParams) <= 128);
+  if (pushConstantSize_ < sizeof(EffectParams))
+    pushConstantSize_ = 128;
+  else
+    pushConstantSize_ = sizeof(EffectParams);
+  constants.size = pushConstantSize_;
   VkPipelineLayoutCreateInfo layoutInfo{
       VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
   layoutInfo.setLayoutCount = 1;
@@ -517,8 +532,61 @@ bool Renderer::createPipelineObjects() {
   type.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
   VkSemaphoreCreateInfo semaphore{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
   semaphore.pNext = &type;
-  return vkCreateSemaphore(device_, &semaphore, nullptr, &timeline_) ==
-         VK_SUCCESS;
+  if (vkCreateSemaphore(device_, &semaphore, nullptr, &timeline_) != VK_SUCCESS)
+    return false;
+  blank_ = createTexture(1, 1, false);
+  return blank_ != nullptr;
+}
+
+std::unique_ptr<Effect> Renderer::createEffect(std::string_view source) {
+  if (pushConstantSize_ < sizeof(EffectParams))
+    return nullptr;
+  if (!compiler_)
+    compiler_ = shaderc_compiler_initialize();
+  using namespace shaders;
+  std::string text = "#version 320 es\n";
+  for (const auto part :
+       {Prelude_glsl, Coverage_glsl, Effect_glsl, source, EffectMain_glsl})
+    text += part;
+  shaderc_compile_options_t options = shaderc_compile_options_initialize();
+  shaderc_compile_options_set_target_env(options, shaderc_target_env_vulkan,
+                                         shaderc_env_version_vulkan_1_3);
+  shaderc_compile_options_set_optimization_level(
+      options, shaderc_optimization_level_performance);
+  shaderc_compilation_result_t result = shaderc_compile_into_spv(
+      compiler_, text.data(), text.size(), shaderc_fragment_shader, "effect",
+      "main", options);
+  shaderc_compile_options_release(options);
+  VkShaderModule module = VK_NULL_HANDLE;
+  if (shaderc_result_get_compilation_status(result) ==
+      shaderc_compilation_status_success) {
+    VkShaderModuleCreateInfo info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+    info.codeSize = shaderc_result_get_length(result);
+    info.pCode = reinterpret_cast<const std::uint32_t *>(
+        shaderc_result_get_bytes(result));
+    if (vkCreateShaderModule(device_, &info, nullptr, &module) != VK_SUCCESS)
+      module = VK_NULL_HANDLE;
+  } else {
+    logCritical("Vulkan: effect compilation failed: %s",
+                shaderc_result_get_error_message(result));
+  }
+  shaderc_result_release(result);
+  if (!module)
+    return nullptr;
+  return std::unique_ptr<Effect>(new Effect(*this, module));
+}
+
+Effect::~Effect() {
+  renderer_.whenDone(
+      renderer_.timelinePoint_, [&renderer = renderer_, module = module_] {
+        std::erase_if(renderer.pipelines_, [&](const auto &entry) {
+          if (entry.first.effect != module)
+            return false;
+          vkDestroyPipeline(renderer.device_, entry.second, nullptr);
+          return true;
+        });
+        vkDestroyShaderModule(renderer.device_, module, nullptr);
+      });
 }
 
 VkPipeline Renderer::pipeline(const PipelineKey &key) {
@@ -543,6 +611,10 @@ VkPipeline Renderer::pipeline(const PipelineKey &key) {
   case Program::Encode:
     stages[0].module = fullscreenVert_;
     stages[1].module = encodeFrag_;
+    break;
+  case Program::Effect:
+    stages[0].module = quadVert_;
+    stages[1].module = key.effect;
     break;
   }
 
@@ -612,6 +684,7 @@ VkPipeline Renderer::pipeline(const PipelineKey &key) {
 Renderer::~Renderer() {
   if (device_) {
     vkDeviceWaitIdle(device_);
+    blank_.reset();
     imported_.clear();
     targets_.clear();
     for (auto &pending : pending_)
@@ -630,6 +703,8 @@ Renderer::~Renderer() {
     vkDestroyCommandPool(device_, commandPool_, nullptr);
     vkDestroyDevice(device_, nullptr);
   }
+  if (compiler_)
+    shaderc_compiler_release(compiler_);
   if (messenger_)
     procs_->destroyMessenger(instance_, messenger_, nullptr);
   if (instance_)
@@ -728,8 +803,7 @@ std::shared_ptr<Texture> Renderer::importDmabuf(const gfx::Dmabuf &dmabuf,
   view.components.a =
       entry->opaque ? VK_COMPONENT_SWIZZLE_ONE : VK_COMPONENT_SWIZZLE_IDENTITY;
   view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-  if (vkCreateImageView(device_, &view, nullptr, &texture->view_) !=
-      VK_SUCCESS)
+  if (vkCreateImageView(device_, &view, nullptr, &texture->view_) != VK_SUCCESS)
     return nullptr;
   return texture;
 }
@@ -769,8 +843,8 @@ bool Renderer::createImage(Texture &texture, VkFormat format,
   view.image = texture.image_;
   view.viewType = VK_IMAGE_VIEW_TYPE_2D;
   view.format = format;
-  view.components.a = texture.alpha_ ? VK_COMPONENT_SWIZZLE_IDENTITY
-                                     : VK_COMPONENT_SWIZZLE_ONE;
+  view.components.a =
+      texture.alpha_ ? VK_COMPONENT_SWIZZLE_IDENTITY : VK_COMPONENT_SWIZZLE_ONE;
   view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
   return vkCreateImageView(device_, &view, nullptr, &texture.view_) ==
          VK_SUCCESS;
@@ -916,7 +990,8 @@ bool Renderer::upload(Texture &texture, gfx::Buffer &buffer,
                          static_cast<std::uint32_t>(copies.size()),
                          copies.data());
   recordBarrier(commands,
-                imageBarrier(texture.image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                imageBarrier(texture.image_,
+                             VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
   vkEndCommandBuffer(commands);
   texture.layout_ = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -1006,8 +1081,7 @@ std::uint64_t Renderer::submit(std::initializer_list<VkCommandBuffer> buffers,
     exportInfo.handleTypes = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT;
     VkSemaphoreCreateInfo create{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
     create.pNext = &exportInfo;
-    if (vkCreateSemaphore(device_, &create, nullptr, &exported) ==
-        VK_SUCCESS) {
+    if (vkCreateSemaphore(device_, &create, nullptr, &exported) == VK_SUCCESS) {
       VkSemaphoreSubmitInfo signal{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
       signal.semaphore = exported;
       signal.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
@@ -1086,9 +1160,8 @@ Texture *Renderer::targetFor(const gfx::BufferLock &target) {
   const auto *dmabuf = buffer->dmabuf();
   if (!dmabuf || !renderFormats_.contains(dmabuf->format, dmabuf->modifier))
     return nullptr;
-  auto texture =
-      importDmabuf(*dmabuf, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
-                                VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+  auto texture = importDmabuf(*dmabuf, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                                           VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
   if (!texture)
     return nullptr;
   auto &entry = targets_[buffer];
@@ -1122,29 +1195,28 @@ Pass::Pass(Renderer &renderer, Texture *target, const Region &damage)
     damage_.emplace_back(box.x1, box.y1, box.x2 - box.x1, box.y2 - box.y1);
   startRecording();
   if (target_->foreign_) {
-    auto barrier = imageBarrier(target_->image_,
-                                target_->transitioned_
-                                    ? VK_IMAGE_LAYOUT_GENERAL
-                                    : VK_IMAGE_LAYOUT_PREINITIALIZED,
-                                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    auto barrier =
+        imageBarrier(target_->image_,
+                     target_->transitioned_ ? VK_IMAGE_LAYOUT_GENERAL
+                                            : VK_IMAGE_LAYOUT_PREINITIALIZED,
+                     VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
     barrier.dstQueueFamilyIndex = renderer.queueFamily_;
     recordBarrier(pre_, barrier);
     waits_.push_back(target_->dmabuf_.exportSyncFile(true));
   } else {
-    recordBarrier(pre_,
-                  imageBarrier(target_->image_, target_->layout_,
-                               VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL));
+    recordBarrier(pre_, imageBarrier(target_->image_, target_->layout_,
+                                     VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL));
     target_->layout_ = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
   }
 }
 
 Pass::Pass(Pass &&other) noexcept
-    : renderer_(other.renderer_), target_(std::exchange(other.target_, nullptr)),
-      width_(other.width_), height_(other.height_),
-      damage_(std::move(other.damage_)), clip_(other.clip_),
-        projection_(other.projection_),
-      pre_(other.pre_), main_(other.main_), rendering_(other.rendering_),
+    : renderer_(other.renderer_),
+      target_(std::exchange(other.target_, nullptr)), width_(other.width_),
+      height_(other.height_), damage_(std::move(other.damage_)),
+      clip_(other.clip_), projection_(other.projection_), pre_(other.pre_),
+      main_(other.main_), rendering_(other.rendering_),
       sampled_(std::move(other.sampled_)), waits_(std::move(other.waits_)) {}
 
 Pass::~Pass() {
@@ -1179,8 +1251,8 @@ void Pass::beginRendering() {
   info.colorAttachmentCount = 1;
   info.pColorAttachments = &attachment;
   vkCmdBeginRendering(main_, &info);
-  const VkViewport viewport{0, 0, static_cast<float>(width_),
-                            static_cast<float>(height_), 0, 1};
+  const VkViewport viewport{
+      0, 0, static_cast<float>(width_), static_cast<float>(height_), 0, 1};
   vkCmdSetViewport(main_, 0, 1, &viewport);
   rendering_ = true;
 }
@@ -1196,27 +1268,26 @@ void Pass::use(Texture &texture) {
   if (texture.foreign_) {
     if (std::ranges::find(sampled_, &texture) != sampled_.end())
       return;
-    auto barrier = imageBarrier(texture.image_,
-                                texture.transitioned_
-                                    ? VK_IMAGE_LAYOUT_GENERAL
-                                    : VK_IMAGE_LAYOUT_PREINITIALIZED,
-                                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    auto barrier =
+        imageBarrier(texture.image_,
+                     texture.transitioned_ ? VK_IMAGE_LAYOUT_GENERAL
+                                           : VK_IMAGE_LAYOUT_PREINITIALIZED,
+                     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
     barrier.dstQueueFamilyIndex = renderer_->queueFamily_;
     recordBarrier(pre_, barrier);
     sampled_.push_back(&texture);
     waits_.push_back(texture.dmabuf_.exportSyncFile(false));
   } else if (texture.layout_ != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
-    recordBarrier(pre_,
-                  imageBarrier(texture.image_, texture.layout_,
-                               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
+    recordBarrier(pre_, imageBarrier(texture.image_, texture.layout_,
+                                     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
     texture.layout_ = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
   }
 }
 
 void Pass::forEachDamage(const Mat3 &transform, auto &&draw) {
-  const Rect bounds = clip_ ? quadBounds(transform).intersected(*clip_)
-                            : quadBounds(transform);
+  const Rect bounds =
+      clip_ ? quadBounds(transform).intersected(*clip_) : quadBounds(transform);
   for (const auto &rect : damage_) {
     const Rect visible = rect.intersected(bounds);
     if (visible.isEmpty())
@@ -1257,11 +1328,11 @@ void Pass::drawTexture(Texture &texture, const TextureDraw &draw) {
   const bool blend =
       texture.alpha_ || draw.opacity < 1 || rounded(draw.quad.radii);
   vkCmdBindPipeline(main_, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    renderer_->pipeline({Renderer::Program::Texture,
-                                         target_->format_, blend}));
+                    renderer_->pipeline(
+                        {Renderer::Program::Texture, target_->format_, blend}));
   VkDescriptorImageInfo image{};
-  image.sampler = draw.filter == Filter::Linear ? renderer_->linear_
-                                                : renderer_->nearest_;
+  image.sampler =
+      draw.filter == Filter::Linear ? renderer_->linear_ : renderer_->nearest_;
   image.imageView = texture.view_;
   image.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
   VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
@@ -1275,22 +1346,57 @@ void Pass::drawTexture(Texture &texture, const TextureDraw &draw) {
   vkCmdPushConstants(main_, renderer_->pipelineLayout_,
                      VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                      0, sizeof params, &params);
-  forEachDamage(draw.quad.transform,
-                [this] { vkCmdDraw(main_, 4, 1, 0, 0); });
+  forEachDamage(draw.quad.transform, [this] { vkCmdDraw(main_, 4, 1, 0, 0); });
+}
+
+void Pass::drawEffect(Effect &effect, Texture *image, Texture *image1,
+                      const EffectDraw &draw) {
+  Texture &first = image ? *image : *renderer_->blank_;
+  Texture &second = image1 ? *image1 : *renderer_->blank_;
+  use(first);
+  use(second);
+  beginRendering();
+  const EffectParams params =
+      effectParams(projection_, draw, first.width_, first.height_);
+  vkCmdBindPipeline(
+      main_, VK_PIPELINE_BIND_POINT_GRAPHICS,
+      renderer_->pipeline({Renderer::Program::Effect, target_->format_,
+                           draw.blend, effect.module_}));
+  VkDescriptorImageInfo images[2]{};
+  images[0].sampler =
+      draw.filter == Filter::Linear ? renderer_->linear_ : renderer_->nearest_;
+  images[0].imageView = first.view_;
+  images[1].sampler = renderer_->linear_;
+  images[1].imageView = second.view_;
+  VkWriteDescriptorSet writes[2]{};
+  for (std::uint32_t i = 0; i < 2; ++i) {
+    images[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    writes[i].dstBinding = i;
+    writes[i].descriptorCount = 1;
+    writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    writes[i].pImageInfo = &images[i];
+  }
+  renderer_->procs_->pushDescriptorSet(main_, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                       renderer_->pipelineLayout_, 0, 2,
+                                       writes);
+  vkCmdPushConstants(main_, renderer_->pipelineLayout_,
+                     VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                     0, sizeof params, &params);
+  forEachDamage(draw.quad.transform, [this] { vkCmdDraw(main_, 4, 1, 0, 0); });
 }
 
 void Pass::drawRect(const RectDraw &draw) {
   beginRendering();
   const QuadParams params = rectParams(projection_, draw);
   const bool blend = draw.color.a < 1 || rounded(draw.quad.radii);
-  vkCmdBindPipeline(main_, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    renderer_->pipeline({Renderer::Program::Rect,
-                                         target_->format_, blend}));
+  vkCmdBindPipeline(
+      main_, VK_PIPELINE_BIND_POINT_GRAPHICS,
+      renderer_->pipeline({Renderer::Program::Rect, target_->format_, blend}));
   vkCmdPushConstants(main_, renderer_->pipelineLayout_,
                      VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                      0, sizeof params, &params);
-  forEachDamage(draw.quad.transform,
-                [this] { vkCmdDraw(main_, 4, 1, 0, 0); });
+  forEachDamage(draw.quad.transform, [this] { vkCmdDraw(main_, 4, 1, 0, 0); });
 }
 
 void Pass::encode(Texture &linear, const Encoding &encoding) {
@@ -1298,8 +1404,8 @@ void Pass::encode(Texture &linear, const Encoding &encoding) {
   beginRendering();
   const EncodeParams params = encodeParams(encoding);
   vkCmdBindPipeline(main_, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    renderer_->pipeline({Renderer::Program::Encode,
-                                         target_->format_, false}));
+                    renderer_->pipeline(
+                        {Renderer::Program::Encode, target_->format_, false}));
   VkDescriptorImageInfo image{};
   image.sampler = renderer_->nearest_;
   image.imageView = linear.view_;
@@ -1315,9 +1421,9 @@ void Pass::encode(Texture &linear, const Encoding &encoding) {
   vkCmdPushConstants(main_, renderer_->pipelineLayout_,
                      VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                      0, sizeof params, &params);
-  forEachDamage(Mat3::scale(static_cast<float>(width_),
-                            static_cast<float>(height_)),
-                [this] { vkCmdDraw(main_, 4, 1, 0, 0); });
+  forEachDamage(
+      Mat3::scale(static_cast<float>(width_), static_cast<float>(height_)),
+      [this] { vkCmdDraw(main_, 4, 1, 0, 0); });
 }
 
 bool Pass::read(const Rect &rect, gfx::MemoryBuffer &into) {
@@ -1337,10 +1443,9 @@ bool Pass::read(const Rect &rect, gfx::MemoryBuffer &into) {
     return false;
 
   endRendering();
-  recordBarrier(main_,
-                imageBarrier(target_->image_,
-                             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL));
+  recordBarrier(main_, imageBarrier(target_->image_,
+                                    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL));
   VkBufferImageCopy copy{};
   copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
   copy.imageOffset = {rect.x(), rect.y(), 0};
@@ -1358,9 +1463,9 @@ bool Pass::read(const Rect &rect, gfx::MemoryBuffer &into) {
   const auto *from = static_cast<const std::uint8_t *>(staging.mapped);
   for (int y = 0; y < rect.height(); ++y)
     for (int x = 0; x < rect.width(); ++x) {
-      auto rgba = unpack(target_->format_,
-                         from + (static_cast<std::size_t>(y) * rect.width() + x) *
-                                    texel);
+      auto rgba = unpack(
+          target_->format_,
+          from + (static_cast<std::size_t>(y) * rect.width() + x) * texel);
       if (!target_->alpha_)
         rgba[3] = 255;
       std::memcpy(into.data() + y * into.stride() + x * 4, rgba.data(), 4);

@@ -19,6 +19,12 @@ struct QuadParams {
   float color[4];
 };
 
+struct EffectParams {
+  QuadParams quad;
+  float uniforms[32];
+};
+static_assert(sizeof(EffectParams) == 240);
+
 struct EncodeParams {
   float column0[4], column1[4], column2[4];
   float options[4];
@@ -49,11 +55,24 @@ inline QuadParams textureParams(const Mat3 &projection, const TextureDraw &draw,
       draw.source.empty() ? Box{0, 0, width, height} : draw.source;
   QuadParams params{};
   setColumns(params, projection * draw.quad.transform);
-  set4(params.source, source.x / width, source.y / height,
-       source.width / width, source.height / height);
+  set4(params.source, source.x / width, source.y / height, source.width / width,
+       source.height / height);
   set4(params.shape, draw.quad.width, draw.quad.height, draw.opacity,
        static_cast<float>(draw.decode));
   std::copy_n(draw.quad.radii.data(), 4, params.radii);
+  return params;
+}
+
+inline EffectParams effectParams(const Mat3 &projection, const EffectDraw &draw,
+                                 int textureWidth, int textureHeight) {
+  TextureDraw texture;
+  texture.quad = draw.quad;
+  texture.source = draw.source;
+  texture.opacity = draw.opacity;
+  texture.decode = draw.decode;
+  EffectParams params{};
+  params.quad = textureParams(projection, texture, textureWidth, textureHeight);
+  std::copy_n(draw.uniforms.data(), 32, params.uniforms);
   return params;
 }
 
@@ -69,8 +88,8 @@ inline QuadParams rectParams(const Mat3 &projection, const RectDraw &draw) {
 inline EncodeParams encodeParams(const Encoding &encoding) {
   EncodeParams params{};
   setColumns(params, encoding.matrix);
-  set4(params.options, static_cast<float>(encoding.transfer), encoding.scale,
-       0, 0);
+  set4(params.options, static_cast<float>(encoding.transfer), encoding.scale, 0,
+       0);
   return params;
 }
 

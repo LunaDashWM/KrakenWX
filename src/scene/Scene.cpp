@@ -38,33 +38,37 @@ void visit(const Node &node, const Mat4 &parent, float opacity,
   const Mat4 matrix = parent * node.localMatrix();
   const Mat3 plane = matrix.plane();
   const Rect limit = clip ? bounds.intersected(*clip) : bounds;
-  if (node.kind() == Node::Kind::Tree) {
-    const auto &tree = static_cast<const Tree &>(node);
-    if (needsLayer(tree, matrix)) {
-      const Rect area = project(plane, extent(tree)).intersected(limit);
-      if (!area.isEmpty())
-        entries.push_back(
-            {const_cast<Node *>(&node), plane, alpha, clip, area});
-      return;
-    }
-    std::optional<Rect> inner = clip;
-    if (tree.clip()) {
-      const Rect own = project(plane, *tree.clip());
-      inner = inner ? inner->intersected(own) : own;
-      if (inner->isEmpty())
-        return;
-    }
-    for (const Node *child : tree.children())
-      visit(*child, matrix, alpha, inner, bounds, entries);
-    return;
-  }
-  const render::Box box = node.bounds();
-  if (box.empty() || (node.kind() == Node::Kind::Buffer &&
+  const auto push = [&](const render::Box &box, Entry::Part part) {
+    const Rect area = project(plane, box).intersected(limit);
+    if (!area.isEmpty())
+      entries.push_back(
+          {const_cast<Node *>(&node), plane, alpha, clip, area, part});
+  };
+  const Effects &effects = node.effects();
+  const render::Box own = extent(node);
+  if (own.empty() || (node.kind() == Node::Kind::Buffer &&
                       !static_cast<const BufferNode &>(node).buffer()))
     return;
-  const Rect area = project(plane, box).intersected(limit);
-  if (!area.isEmpty())
-    entries.push_back({const_cast<Node *>(&node), plane, alpha, clip, area});
+  if (effects.shadow)
+    push(shadowBox(node, *effects.shadow), Entry::Part::Shadow);
+  if (effects.backdrop)
+    push(own, Entry::Part::Backdrop);
+  if (node.kind() != Node::Kind::Tree ||
+      needsLayer(static_cast<const Tree &>(node), matrix)) {
+    push(effects.mesh ? effects.mesh->bounds() : own, Entry::Part::Content);
+  } else {
+    const auto &tree = static_cast<const Tree &>(node);
+    std::optional<Rect> inner = clip;
+    if (tree.clip()) {
+      const Rect area = project(plane, *tree.clip());
+      inner = inner ? inner->intersected(area) : area;
+    }
+    if (!inner || !inner->isEmpty())
+      for (const Node *child : tree.children())
+        visit(*child, matrix, alpha, inner, bounds, entries);
+  }
+  if (effects.border)
+    push(own, Entry::Part::Border);
 }
 
 void forEachBuffer(const Node &node, auto &&callback) {
@@ -111,7 +115,7 @@ Rect project(const Mat3 &matrix, const render::Box &box) {
 }
 
 bool needsLayer(const Tree &tree, const Mat4 &toTarget) {
-  if (tree.layer())
+  if (tree.layer() || tree.effects().content())
     return true;
   if (tree.clip() &&
       (render::rounded(tree.corners()) || !toTarget.plane().rectilinear()))
@@ -277,8 +281,9 @@ std::shared_ptr<gfx::Buffer> Output::scanoutCandidate() const {
   if (entries.empty())
     return nullptr;
   const Entry &top = entries.back();
-  if (top.node->kind() != Node::Kind::Buffer || top.opacity < 1 ||
-      top.bounds != Rect(0, 0, width_, height_) ||
+  if (top.node->kind() != Node::Kind::Buffer ||
+      top.part != Entry::Part::Content || !top.node->effects().empty() ||
+      top.opacity < 1 || top.bounds != Rect(0, 0, width_, height_) ||
       (top.clip && !top.clip->contains(top.bounds)))
     return nullptr;
   const auto &node = static_cast<const BufferNode &>(*top.node);
@@ -316,8 +321,9 @@ std::shared_ptr<gfx::Buffer> Output::scanoutCandidate() const {
 
 void Output::sendFrameDone() {
   for (const Entry &entry : collect())
-    forEachBuffer(*entry.node,
-                  [&](BufferNode &node) { node.frameDone.emit(*this); });
+    if (entry.part == Entry::Part::Content)
+      forEachBuffer(*entry.node,
+                    [&](BufferNode &node) { node.frameDone.emit(*this); });
 }
 
 Scene::Scene() : root_(new Tree(*this)) {}

@@ -22,6 +22,24 @@ struct Mat3 {
     const float c = std::cos(radians), s = std::sin(radians);
     return {{c, -s, 0, s, c, 0, 0, 0, 1}};
   }
+  // Maps the unit square's corners (0,0), (1,0), (1,1), (0,1) onto `quad`'s,
+  // projectively (Heckbert).
+  static constexpr Mat3
+  squareTo(const std::array<std::array<float, 2>, 4> &quad) {
+    const auto [x0, y0] = quad[0];
+    const auto [x1, y1] = quad[1];
+    const auto [x2, y2] = quad[2];
+    const auto [x3, y3] = quad[3];
+    const float dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+    const float dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+    const float denominator = dx1 * dy2 - dx2 * dy1;
+    const float g =
+        denominator != 0 ? (dx3 * dy2 - dx2 * dy3) / denominator : 0;
+    const float h =
+        denominator != 0 ? (dx1 * dy3 - dx3 * dy1) / denominator : 0;
+    return {{x1 - x0 + g * x1, x3 - x0 + h * x3, x0, y1 - y0 + g * y1,
+             y3 - y0 + h * y3, y0, g, h, 1}};
+  }
   // Maps target pixels (origin top-left) to normalized device coordinates.
   static constexpr Mat3 projection(int width, int height) {
     return {{2.0f / static_cast<float>(width), 0, -1, 0,

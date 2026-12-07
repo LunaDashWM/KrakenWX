@@ -58,6 +58,36 @@ render::Box extent(const Node &node) {
   return tree.clip() ? *tree.clip() : tree.contentBounds();
 }
 
+render::Box shadowBox(const Node &node, const Shadow &shadow) {
+  const render::Box shape = extent(node);
+  const float margin = 1.5f * shadow.radius + shadow.spread;
+  return {shape.x - margin + shadow.x, shape.y - margin + shadow.y,
+          shape.width + 2 * margin, shape.height + 2 * margin};
+}
+
+render::Box drawnExtent(const Node &node) {
+  render::Box box = extent(node);
+  const Effects &effects = node.effects();
+  if (effects.mesh)
+    box = unite(box, effects.mesh->bounds());
+  if (effects.shadow)
+    box = unite(box, shadowBox(node, *effects.shadow));
+  return box;
+}
+
+render::Corners shape(const Node &node) {
+  switch (node.kind()) {
+  case Node::Kind::Buffer:
+    return static_cast<const BufferNode &>(node).corners();
+  case Node::Kind::Rect:
+    return static_cast<const RectNode &>(node).corners();
+  case Node::Kind::Tree:
+    break;
+  }
+  const auto &tree = static_cast<const Tree &>(node);
+  return tree.clip() ? tree.corners() : render::Corners{};
+}
+
 Node::Node(Kind kind, Tree *parent) : kind_(kind) {
   if (parent)
     link(*parent, parent->children_.size());
@@ -108,8 +138,11 @@ void Node::damage() {
 void Node::damageSubtree() const {
   if (!enabled_)
     return;
+  if (effects_)
+    damage(drawnExtent(*this));
   if (kind_ != Kind::Tree) {
-    damage(bounds());
+    if (!effects_)
+      damage(bounds());
     return;
   }
   for (const Node *child : static_cast<const Tree *>(this)->children_)
@@ -155,6 +188,22 @@ void Node::setTransform(const Mat4 &transform, float originX, float originY) {
     transform_ = transform;
     originX_ = originX;
     originY_ = originY;
+  });
+}
+
+const Effects &Node::effects() const {
+  static const Effects none;
+  return effects_ ? *effects_ : none;
+}
+
+void Node::setEffects(Effects effects) {
+  changing([&] {
+    if (effects.empty())
+      effects_.reset();
+    else if (effects_)
+      *effects_ = std::move(effects);
+    else
+      effects_ = std::make_unique<Effects>(std::move(effects));
   });
 }
 
@@ -259,7 +308,7 @@ render::Box Tree::contentBounds() const {
   render::Box bounds;
   for (const Node *child : children_)
     if (child->enabled())
-      if (const auto box = extent(*child); !box.empty())
+      if (const auto box = drawnExtent(*child); !box.empty())
         bounds = unite(bounds, mapBox(child->localMatrix(), box));
   return bounds;
 }
@@ -395,6 +444,7 @@ Snapshot::Snapshot(const Node &source, Tree &parent)
     tree_->setPosition(source.x_, source.y_);
     tree_->setTransform(source.transform_, source.originX_, source.originY_);
     tree_->setOpacity(source.opacity_);
+    tree_->setEffects(source.effects());
     for (const Node *child : tree.children())
       copy(*child, *tree_);
   } else {
@@ -451,6 +501,8 @@ void Snapshot::copy(const Node &source, Tree &into) {
   node->originX_ = source.originX_;
   node->originY_ = source.originY_;
   node->opacity_ = source.opacity_;
+  if (source.effects_)
+    node->effects_ = std::make_unique<Effects>(*source.effects_);
   node->damage();
   nodes_.push_back(std::move(node));
 }

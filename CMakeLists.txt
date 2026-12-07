@@ -14,6 +14,7 @@ pkg_check_modules(KRAKENWX_DRM REQUIRED IMPORTED_TARGET libdrm gbm)
 pkg_check_modules(KRAKENWX_PIXMAN REQUIRED IMPORTED_TARGET pixman-1)
 pkg_check_modules(KRAKENWX_GLES REQUIRED IMPORTED_TARGET egl glesv2)
 pkg_check_modules(KRAKENWX_VULKAN REQUIRED IMPORTED_TARGET vulkan)
+pkg_check_modules(KRAKENWX_SHADERC REQUIRED IMPORTED_TARGET shaderc)
 
 set(KRAKENWX_SHADERS
     ${PROJECT_SOURCE_DIR}/src/render/shaders/Prelude.glsl
@@ -23,7 +24,16 @@ set(KRAKENWX_SHADERS
     ${PROJECT_SOURCE_DIR}/src/render/shaders/Texture.frag
     ${PROJECT_SOURCE_DIR}/src/render/shaders/Rect.frag
     ${PROJECT_SOURCE_DIR}/src/render/shaders/Fullscreen.vert
-    ${PROJECT_SOURCE_DIR}/src/render/shaders/Encode.frag)
+    ${PROJECT_SOURCE_DIR}/src/render/shaders/Encode.frag
+    ${PROJECT_SOURCE_DIR}/src/render/shaders/Effect.glsl
+    ${PROJECT_SOURCE_DIR}/src/render/shaders/EffectMain.glsl
+    ${PROJECT_SOURCE_DIR}/src/render/shaders/effects/Backdrop.glsl
+    ${PROJECT_SOURCE_DIR}/src/render/shaders/effects/Border.glsl
+    ${PROJECT_SOURCE_DIR}/src/render/shaders/effects/ColorMatrix.glsl
+    ${PROJECT_SOURCE_DIR}/src/render/shaders/effects/Dissolve.glsl
+    ${PROJECT_SOURCE_DIR}/src/render/shaders/effects/KawaseDown.glsl
+    ${PROJECT_SOURCE_DIR}/src/render/shaders/effects/KawaseUp.glsl
+    ${PROJECT_SOURCE_DIR}/src/render/shaders/effects/Shadow.glsl)
 set(KRAKENWX_GENERATED ${PROJECT_BINARY_DIR}/generated)
 
 # SPIR-V for the Vulkan renderer: name, stage, sources.
@@ -77,9 +87,11 @@ add_library(krakenwx-common
     src/gfx/Format.cpp
     src/gfx/Swapchain.cpp
     src/gfx/SyncTimeline.cpp
+    src/render/Color.cpp
     src/render/gles/Egl.cpp
     src/render/gles/Renderer.cpp
     src/render/vulkan/Renderer.cpp
+    src/scene/Effects.cpp
     src/scene/Node.cpp
     src/scene/Painter.cpp
     src/scene/Scene.cpp
@@ -96,7 +108,7 @@ target_compile_features(krakenwx-common PUBLIC cxx_std_20)
 target_link_libraries(krakenwx-common
     PUBLIC Threads::Threads PkgConfig::KRAKENWX_PIXMAN PkgConfig::KRAKENWX_GLES
            PkgConfig::KRAKENWX_VULKAN
-    PRIVATE PkgConfig::KRAKENWX_DRM krakenwx-warnings)
+    PRIVATE PkgConfig::KRAKENWX_DRM PkgConfig::KRAKENWX_SHADERC krakenwx-warnings)
 
 if(KRAKENWX_WAYLAND)
     pkg_check_modules(KRAKENWX_WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)

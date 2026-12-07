@@ -33,17 +33,25 @@ struct UploadFormat {
 };
 
 constexpr std::array<UploadFormat, 11> kUploadFormats{{
-    {DRM_FORMAT_ARGB8888, GL_BGRA_EXT, GL_BGRA_EXT, GL_UNSIGNED_BYTE, false, false},
-    {DRM_FORMAT_XRGB8888, GL_BGRA_EXT, GL_BGRA_EXT, GL_UNSIGNED_BYTE, true, false},
+    {DRM_FORMAT_ARGB8888, GL_BGRA_EXT, GL_BGRA_EXT, GL_UNSIGNED_BYTE, false,
+     false},
+    {DRM_FORMAT_XRGB8888, GL_BGRA_EXT, GL_BGRA_EXT, GL_UNSIGNED_BYTE, true,
+     false},
     {DRM_FORMAT_ABGR8888, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, false, false},
     {DRM_FORMAT_XBGR8888, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true, false},
-    {DRM_FORMAT_ABGR2101010, GL_RGB10_A2, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV, false, false},
-    {DRM_FORMAT_XBGR2101010, GL_RGB10_A2, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV, true, false},
-    {DRM_FORMAT_ARGB2101010, GL_RGB10_A2, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV, false, true},
-    {DRM_FORMAT_XRGB2101010, GL_RGB10_A2, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV, true, true},
-    {DRM_FORMAT_ABGR16161616F, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false, false},
+    {DRM_FORMAT_ABGR2101010, GL_RGB10_A2, GL_RGBA,
+     GL_UNSIGNED_INT_2_10_10_10_REV, false, false},
+    {DRM_FORMAT_XBGR2101010, GL_RGB10_A2, GL_RGBA,
+     GL_UNSIGNED_INT_2_10_10_10_REV, true, false},
+    {DRM_FORMAT_ARGB2101010, GL_RGB10_A2, GL_RGBA,
+     GL_UNSIGNED_INT_2_10_10_10_REV, false, true},
+    {DRM_FORMAT_XRGB2101010, GL_RGB10_A2, GL_RGBA,
+     GL_UNSIGNED_INT_2_10_10_10_REV, true, true},
+    {DRM_FORMAT_ABGR16161616F, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false,
+     false},
     {DRM_FORMAT_XBGR16161616F, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, true, false},
-    {DRM_FORMAT_RGB565, GL_RGB565, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, true, false},
+    {DRM_FORMAT_RGB565, GL_RGB565, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, true,
+     false},
 }};
 
 const UploadFormat *uploadFormat(std::uint32_t fourcc) {
@@ -73,9 +81,11 @@ GLuint compile(GLenum stage, std::initializer_list<std::string_view> parts) {
   return shader;
 }
 
-GLuint link(GLuint vertex, GLuint fragment) {
+// Links and deletes `fragment`; `vertex` is kept when `shared`.
+GLuint link(GLuint vertex, GLuint fragment, bool shared = false) {
   if (!vertex || !fragment) {
-    glDeleteShader(vertex);
+    if (!shared)
+      glDeleteShader(vertex);
     glDeleteShader(fragment);
     return 0;
   }
@@ -83,7 +93,9 @@ GLuint link(GLuint vertex, GLuint fragment) {
   glAttachShader(program, vertex);
   glAttachShader(program, fragment);
   glLinkProgram(program);
-  glDeleteShader(vertex);
+  glDetachShader(program, vertex);
+  if (!shared)
+    glDeleteShader(vertex);
   glDeleteShader(fragment);
   GLint ok = GL_FALSE;
   glGetProgramiv(program, GL_LINK_STATUS, &ok);
@@ -120,25 +132,28 @@ std::unique_ptr<Renderer> Renderer::create(gfx::Device &device) {
 bool Renderer::initialize() {
   Egl::Current current(*egl_);
   using namespace shaders;
-  const GLuint quadVertex[3] = {
-      compile(GL_VERTEX_SHADER, {Prelude_glsl, QuadParams_glsl, Quad_vert}),
-      compile(GL_VERTEX_SHADER, {Prelude_glsl, QuadParams_glsl, Quad_vert}),
-      compile(GL_VERTEX_SHADER, {Prelude_glsl, QuadParams_glsl, Quad_vert})};
-  texture2d_.id = link(quadVertex[0],
-                       compile(GL_FRAGMENT_SHADER,
-                               {Prelude_glsl, QuadParams_glsl, Coverage_glsl, Texture_frag}));
+  quadVertex_ =
+      compile(GL_VERTEX_SHADER, {Prelude_glsl, QuadParams_glsl, Quad_vert});
+  if (!quadVertex_)
+    return false;
+  texture2d_.id =
+      link(quadVertex_,
+           compile(GL_FRAGMENT_SHADER, {Prelude_glsl, QuadParams_glsl,
+                                        Coverage_glsl, Texture_frag}),
+           true);
   textureExternal_.id = link(
-      quadVertex[1],
+      quadVertex_,
       compile(GL_FRAGMENT_SHADER,
               {"#extension GL_OES_EGL_image_external_essl3 : require\n"
                "#define EXTERNAL\n",
-               Prelude_glsl, QuadParams_glsl, Coverage_glsl, Texture_frag}));
-  rect_.id = link(quadVertex[2],
-                  compile(GL_FRAGMENT_SHADER,
-                          {Prelude_glsl, QuadParams_glsl, Coverage_glsl, Rect_frag}));
-  encode_.id =
-      link(compile(GL_VERTEX_SHADER, {Prelude_glsl, Fullscreen_vert}),
-           compile(GL_FRAGMENT_SHADER, {Prelude_glsl, Encode_frag}));
+               Prelude_glsl, QuadParams_glsl, Coverage_glsl, Texture_frag}),
+      true);
+  rect_.id = link(quadVertex_,
+                  compile(GL_FRAGMENT_SHADER, {Prelude_glsl, QuadParams_glsl,
+                                               Coverage_glsl, Rect_frag}),
+                  true);
+  encode_.id = link(compile(GL_VERTEX_SHADER, {Prelude_glsl, Fullscreen_vert}),
+                    compile(GL_FRAGMENT_SHADER, {Prelude_glsl, Encode_frag}));
   if (!texture2d_.id || !textureExternal_.id || !rect_.id || !encode_.id)
     return false;
 
@@ -147,7 +162,26 @@ bool Renderer::initialize() {
   glBindBuffer(GL_UNIFORM_BUFFER, uniformRing_);
   glBufferData(GL_UNIFORM_BUFFER, kUniformRingSize, nullptr, GL_STREAM_DRAW);
   glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &uniformAlignment_);
-  return true;
+  blank_ = createTexture(1, 1, false);
+  return blank_ != nullptr;
+}
+
+std::unique_ptr<Effect> Renderer::createEffect(std::string_view source) {
+  Egl::Current current(*egl_);
+  using namespace shaders;
+  const GLuint program =
+      link(quadVertex_,
+           compile(GL_FRAGMENT_SHADER, {Prelude_glsl, Coverage_glsl,
+                                        Effect_glsl, source, EffectMain_glsl}),
+           true);
+  if (!program)
+    return nullptr;
+  return std::unique_ptr<Effect>(new Effect(*this, program));
+}
+
+Effect::~Effect() {
+  Egl::Current current(*renderer_.egl_);
+  glDeleteProgram(program_);
 }
 
 Renderer::~Renderer() {
@@ -163,6 +197,8 @@ Renderer::~Renderer() {
   glDeleteProgram(textureExternal_.id);
   glDeleteProgram(rect_.id);
   glDeleteProgram(encode_.id);
+  glDeleteShader(quadVertex_);
+  blank_.reset();
   glDeleteVertexArrays(1, &vertexArray_);
   glDeleteBuffers(1, &uniformRing_);
 }
@@ -194,8 +230,8 @@ Renderer::texture(const std::shared_ptr<gfx::Buffer> &buffer) {
       buffer->endAccess();
       return nullptr;
     }
-    texture.reset(new Texture(*this, buffer->width(), buffer->height(),
-                              !format->opaque));
+    texture.reset(
+        new Texture(*this, buffer->width(), buffer->height(), !format->opaque));
     glGenTextures(1, &texture->id_);
     glBindTexture(GL_TEXTURE_2D, texture->id_);
     if (format->opaque)
@@ -260,8 +296,8 @@ std::unique_ptr<Texture> Renderer::createTexture(int width, int height,
   std::unique_ptr<Texture> texture(new Texture(*this, width, height, true));
   glGenTextures(1, &texture->id_);
   glBindTexture(GL_TEXTURE_2D, texture->id_);
-  glTexStorage2D(GL_TEXTURE_2D, 1, highPrecision ? GL_RGBA16F : GL_RGBA8,
-                 width, height);
+  glTexStorage2D(GL_TEXTURE_2D, 1, highPrecision ? GL_RGBA16F : GL_RGBA8, width,
+                 height);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   glGenFramebuffers(1, &texture->framebuffer_);
@@ -318,10 +354,10 @@ void Renderer::bindParameters(const void *data, GLsizeiptr size) {
     glBufferData(GL_UNIFORM_BUFFER, kUniformRingSize, nullptr, GL_STREAM_DRAW);
     offset = 0;
   }
-  void *mapped = glMapBufferRange(
-      GL_UNIFORM_BUFFER, offset, size,
-      GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT |
-          GL_MAP_UNSYNCHRONIZED_BIT);
+  void *mapped =
+      glMapBufferRange(GL_UNIFORM_BUFFER, offset, size,
+                       GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT |
+                           GL_MAP_UNSYNCHRONIZED_BIT);
   std::memcpy(mapped, data, static_cast<std::size_t>(size));
   glUnmapBuffer(GL_UNIFORM_BUFFER);
   glBindBufferRange(GL_UNIFORM_BUFFER, 0, uniformRing_, offset, size);
@@ -360,8 +396,8 @@ Pass::Pass(Renderer &renderer, GLuint framebuffer, int width, int height,
 }
 
 void Pass::forEachDamage(const Mat3 &transform, auto &&draw) {
-  const Rect bounds = clip_ ? quadBounds(transform).intersected(*clip_)
-                            : quadBounds(transform);
+  const Rect bounds =
+      clip_ ? quadBounds(transform).intersected(*clip_) : quadBounds(transform);
   for (const auto &rect : damage_) {
     const Rect visible = rect.intersected(bounds);
     if (visible.isEmpty())
@@ -383,6 +419,35 @@ void Pass::clear(const Color &color) {
   }
 }
 
+void Pass::bind(GLenum unit, Texture &texture, Filter filter) {
+  glActiveTexture(unit);
+  glBindTexture(texture.target_, texture.id_);
+  if (!texture.filterSet_ || texture.filter_ != filter) {
+    const GLint mode = filter == Filter::Linear ? GL_LINEAR : GL_NEAREST;
+    glTexParameteri(texture.target_, GL_TEXTURE_MIN_FILTER, mode);
+    glTexParameteri(texture.target_, GL_TEXTURE_MAG_FILTER, mode);
+    texture.filter_ = filter;
+    texture.filterSet_ = true;
+  }
+}
+
+void Pass::drawEffect(Effect &effect, Texture *image, Texture *image1,
+                      const EffectDraw &draw) {
+  Texture &first = image ? *image : *renderer_->blank_;
+  const EffectParams params =
+      effectParams(projection_, draw, first.width_, first.height_);
+  glUseProgram(effect.program_);
+  bind(GL_TEXTURE1, image1 ? *image1 : *renderer_->blank_, Filter::Linear);
+  bind(GL_TEXTURE0, first, draw.filter);
+  renderer_->bindParameters(&params, sizeof params);
+  if (draw.blend)
+    glEnable(GL_BLEND);
+  else
+    glDisable(GL_BLEND);
+  forEachDamage(draw.quad.transform,
+                [] { glDrawArrays(GL_TRIANGLE_STRIP, 0, 4); });
+}
+
 void Pass::drawTexture(Texture &texture, const TextureDraw &draw) {
   const QuadParams params =
       textureParams(projection_, draw, texture.width_, texture.height_);
@@ -390,15 +455,7 @@ void Pass::drawTexture(Texture &texture, const TextureDraw &draw) {
                       ? renderer_->textureExternal_
                       : renderer_->texture2d_;
   glUseProgram(program.id);
-  glActiveTexture(GL_TEXTURE0);
-  glBindTexture(texture.target_, texture.id_);
-  if (!texture.filterSet_ || texture.filter_ != draw.filter) {
-    const GLint filter = draw.filter == Filter::Linear ? GL_LINEAR : GL_NEAREST;
-    glTexParameteri(texture.target_, GL_TEXTURE_MIN_FILTER, filter);
-    glTexParameteri(texture.target_, GL_TEXTURE_MAG_FILTER, filter);
-    texture.filter_ = draw.filter;
-    texture.filterSet_ = true;
-  }
+  bind(GL_TEXTURE0, texture, draw.filter);
   renderer_->bindParameters(&params, sizeof params);
   if (texture.alpha_ || draw.opacity < 1 || rounded(draw.quad.radii))
     glEnable(GL_BLEND);
@@ -423,17 +480,12 @@ void Pass::drawRect(const RectDraw &draw) {
 void Pass::encode(Texture &linear, const Encoding &encoding) {
   const EncodeParams params = encodeParams(encoding);
   glUseProgram(renderer_->encode_.id);
-  glActiveTexture(GL_TEXTURE0);
-  glBindTexture(GL_TEXTURE_2D, linear.id_);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-  linear.filter_ = Filter::Nearest;
-  linear.filterSet_ = true;
+  bind(GL_TEXTURE0, linear, Filter::Nearest);
   renderer_->bindParameters(&params, sizeof params);
   glDisable(GL_BLEND);
-  forEachDamage(Mat3::scale(static_cast<float>(width_),
-                            static_cast<float>(height_)),
-                [] { glDrawArrays(GL_TRIANGLE_STRIP, 0, 4); });
+  forEachDamage(
+      Mat3::scale(static_cast<float>(width_), static_cast<float>(height_)),
+      [] { glDrawArrays(GL_TRIANGLE_STRIP, 0, 4); });
 }
 
 bool Pass::read(const Rect &rect, gfx::MemoryBuffer &into) {

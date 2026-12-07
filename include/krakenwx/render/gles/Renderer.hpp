@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -27,6 +28,8 @@ public:
   bool alpha() const { return alpha_; }
   GLuint id() const { return id_; }
   GLenum target() const { return target_; }
+  // External-only images cannot feed effects.
+  bool external() const { return target_ != GL_TEXTURE_2D; }
 
 private:
   friend Renderer;
@@ -44,6 +47,23 @@ private:
   GLuint framebuffer_ = 0;
   Filter filter_ = Filter::Linear;
   bool filterSet_ = false;
+};
+
+// A compiled effect (see render/shaders/Effect.glsl).
+class Effect {
+public:
+  ~Effect();
+  Effect(const Effect &) = delete;
+  Effect &operator=(const Effect &) = delete;
+
+private:
+  friend Renderer;
+  friend class Pass;
+  Effect(Renderer &renderer, GLuint program)
+      : renderer_(renderer), program_(program) {}
+
+  Renderer &renderer_;
+  GLuint program_;
 };
 
 // Draws into one target. Every draw is clipped to the damage given at begin().
@@ -70,6 +90,10 @@ public:
   void clear(const Color &color);
   void drawTexture(Texture &texture, const TextureDraw &draw);
   void drawRect(const RectDraw &draw);
+  // Draws `effect` over the quad, sampling `image` and `image1` (either may
+  // be null).
+  void drawEffect(Effect &effect, Texture *image, Texture *image1,
+                  const EffectDraw &draw);
   // Draws a linear composition with an output's encoding over the target.
   void encode(Texture &linear, const Encoding &encoding);
   // Copies pixels of the target into `into` (ABGR8888) at its origin.
@@ -82,6 +106,7 @@ private:
   Pass(Renderer &renderer, GLuint framebuffer, int width, int height,
        const Region &damage);
   void forEachDamage(const Mat3 &transform, auto &&draw);
+  void bind(GLenum unit, Texture &texture, Filter filter);
 
   Renderer *renderer_;
   GLuint framebuffer_ = 0;
@@ -100,7 +125,9 @@ public:
   Renderer &operator=(const Renderer &) = delete;
 
   // Dmabufs it can sample, and those it can render into.
-  const gfx::FormatSet &textureFormats() const { return egl_->textureFormats(); }
+  const gfx::FormatSet &textureFormats() const {
+    return egl_->textureFormats();
+  }
   const gfx::FormatSet &renderFormats() const { return egl_->renderFormats(); }
 
   // The texture of a buffer, kept until the buffer goes. Pixel buffers are
@@ -110,6 +137,9 @@ public:
   // An offscreen layer; `highPrecision` gives FP16 for linear composition.
   std::unique_ptr<Texture> createTexture(int width, int height,
                                          bool highPrecision);
+  // Compiles an effect: GLSL defining `vec4 effect()` against the interface
+  // in render/shaders/Effect.glsl. Null when it does not compile.
+  std::unique_ptr<Effect> createEffect(std::string_view source);
 
   // A pass over a dmabuf (an output or capture buffer) or an offscreen layer.
   // Falsy when the target cannot be rendered into.
@@ -121,6 +151,7 @@ public:
 
 private:
   friend Texture;
+  friend Effect;
   friend Pass;
 
   struct Program {
@@ -148,6 +179,8 @@ private:
   Program textureExternal_;
   Program rect_;
   Program encode_;
+  GLuint quadVertex_ = 0;
+  std::unique_ptr<Texture> blank_;
   GLuint vertexArray_ = 0;
   GLuint uniformRing_ = 0;
   GLintptr uniformOffset_ = 0;

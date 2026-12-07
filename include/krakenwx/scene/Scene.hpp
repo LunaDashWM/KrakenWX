@@ -12,6 +12,8 @@ namespace kwx::scene {
 // What one target shows, back to front: leaves, and trees drawn through a
 // layer (whose own subtree is collected separately).
 struct Entry {
+  // What of the node it draws.
+  enum class Part { Content, Shadow, Backdrop, Border };
   Node *node;
   // The node's own units to target pixels (the z = 0 plane of its 4×4
   // transform).
@@ -20,6 +22,7 @@ struct Entry {
   std::optional<Rect> clip;
   // Its pixels on the target, clipped.
   Rect bounds;
+  Part part = Part::Content;
 };
 
 // A display in layout coordinates. It collects damage in buffer pixels and
@@ -135,6 +138,12 @@ void collect(const Tree &tree, const Mat4 &toTarget, const Rect &bounds,
 // What a node shows, in its own units: a leaf's bounds, a tree's clip or
 // content.
 render::Box extent(const Node &node);
+// The extent with what its effects draw outside it (shadow, mesh).
+render::Box drawnExtent(const Node &node);
+// Where a node's shadow is drawn, in its own units.
+render::Box shadowBox(const Node &node, const Shadow &shadow);
+// The corners of a node's shape.
+render::Corners shape(const Node &node);
 
 // Whether `tree` is drawn through an offscreen layer when shown through
 // `toTarget`.

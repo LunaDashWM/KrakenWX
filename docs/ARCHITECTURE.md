@@ -231,6 +231,18 @@ LunaDash and its plugins can register effects: a shader in the shared shader lan
 plus typed uniforms. Uniforms are animatable properties like any other. Both renderers
 run the same effect, compiled from the same source.
 
+**How effects run.** An effect is GLSL defining `vec4 effect()` against one interface
+(`render/shaders/Effect.glsl`: two input images, the quad's coordinates and size, 32
+floats of parameters). The GLES renderer compiles it with the driver; the Vulkan renderer
+compiles it to SPIR-V at run time with shaderc. Built-in effects use the same path.
+`scene::Effects` on any node adds a shadow and a frosted-glass backdrop behind it, a
+border over it, and colour, dissolve, custom-shader and mesh changes to its own pixels.
+A single pixel effect runs while the node is drawn; a chain runs its earlier steps
+offscreen. Trees with pixel effects draw through their layer. Backdrops are captured
+from what lies below, blurred with dual Kawase into a mip chain, and reused until what
+is behind them changes. Meshes draw each cell as the unit square mapped projectively
+onto its four moved points.
+
 **Animation engine (`anim/`)**
 
 - Driven by the **presentation clock**: each output predicts when its next frame reaches
@@ -289,10 +301,10 @@ its copies until it switches to the library.
 | `core/templates/WaylandSlot.hpp`, `LunaClint.hpp` (`listen<>`) | `wayland/server/Slot.hpp` | surfaces |
 | `core/templates/Feature.hpp`, `Renderer.hpp` | `render/Renderer.hpp` concept | renderer |
 | `renderer/opengl/*` (GL dispatch, shaders, programs, textures, framebuffers) | `render/gles/` | renderer |
-| `renderer/opengl/shaders/*`, `blur/BlurPass` | `render/shaders/`, scene blur | renderer |
+| `renderer/opengl/shaders/*`, `blur/BlurPass` | `render/shaders/`, `effects/Kawase*` | effects (done) |
 | `renderer/clip/CornerGeometry` | replaced by SDF corners on leaves and tree clips | scene (done) |
-| `renderer/color/NightColor` | colour-pipeline night-light stage | renderer |
-| `renderer/blur/SceneBackdrop`, `WindowGlass` | backdrop blur effect | scene |
+| `renderer/color/NightColor` | `render::nightLightMatrix` (output encoding), `ColorMatrix::nightLight` | effects (done) |
+| `renderer/blur/SceneBackdrop`, `WindowGlass` | `scene::Blur` backdrop effect | effects (done) |
 | `renderer/capture/ThumbnailReadback` | `scene::Painter::capture` | scene (done) |
 
 Each piece moves with the module that first uses it, so nothing sits in the library
@@ -302,7 +314,8 @@ KrakenWX provides *how*.
 
 ## Dependencies
 
-Common: libdrm, gbm, egl, glesv2, vulkan, shaderc (`glslc`, build only), pixman.
+Common: libdrm, gbm, egl, glesv2, vulkan, shaderc (`glslc` at build time, the library
+for custom effects at run time), pixman.
 Wayland session: wayland-server, wayland-client, wayland-protocols, wayland-scanner,
 libinput, libseat, libudev, xkbcommon, libdisplay-info, xcb (XWayland WM), Xwayland at
 run time. X11 session: xcb with composite, damage, xfixes, present, randr, xinput, dri3,

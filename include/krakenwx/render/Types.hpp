@@ -54,6 +54,22 @@ struct TextureDraw {
   Transfer decode = Transfer::Linear;
 };
 
+// An effect's own parameters: the shader reads them as `p.u[0..7]`.
+using EffectUniforms = std::array<float, 32>;
+
+struct EffectDraw {
+  Quad quad;
+  // Texels of the first input to show; empty for all of it.
+  Box source;
+  float opacity = 1;
+  Filter filter = Filter::Linear;
+  // Decode applied by the shader's sampleImage().
+  Transfer decode = Transfer::Linear;
+  EffectUniforms uniforms{};
+  // Blend over the target, or replace what is there.
+  bool blend = true;
+};
+
 struct RectDraw {
   Quad quad;
   Color color;

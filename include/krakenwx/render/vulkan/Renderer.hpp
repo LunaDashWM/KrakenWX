@@ -13,8 +13,11 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
+
+struct shaderc_compiler;
 
 namespace kwx::render::vulkan {
 
@@ -31,6 +34,8 @@ public:
   int width() const { return width_; }
   int height() const { return height_; }
   bool alpha() const { return alpha_; }
+  // Every texture can feed effects.
+  bool external() const { return false; }
 
 private:
   friend Renderer;
@@ -54,6 +59,23 @@ private:
   gfx::Dmabuf dmabuf_;
 };
 
+// A compiled effect (see render/shaders/Effect.glsl).
+class Effect {
+public:
+  ~Effect();
+  Effect(const Effect &) = delete;
+  Effect &operator=(const Effect &) = delete;
+
+private:
+  friend Renderer;
+  friend class Pass;
+  Effect(Renderer &renderer, VkShaderModule module)
+      : renderer_(renderer), module_(module) {}
+
+  Renderer &renderer_;
+  VkShaderModule module_;
+};
+
 // Draws into one target. Every draw is clipped to the damage given at begin().
 class Pass {
 public:
@@ -73,6 +95,10 @@ public:
   void clear(const Color &color);
   void drawTexture(Texture &texture, const TextureDraw &draw);
   void drawRect(const RectDraw &draw);
+  // Draws `effect` over the quad, sampling `image` and `image1` (either may
+  // be null).
+  void drawEffect(Effect &effect, Texture *image, Texture *image1,
+                  const EffectDraw &draw);
   // Draws a linear composition with an output's encoding over the target.
   void encode(Texture &linear, const Encoding &encoding);
   // Copies pixels of the target into `into` (ABGR8888) at its origin. Waits
@@ -124,6 +150,10 @@ public:
   // An offscreen layer; `highPrecision` gives FP16 for linear composition.
   std::unique_ptr<Texture> createTexture(int width, int height,
                                          bool highPrecision);
+  // Compiles an effect: GLSL defining `vec4 effect()` against the interface
+  // in render/shaders/Effect.glsl. Null when it does not compile or the
+  // device has too little push-constant space.
+  std::unique_ptr<Effect> createEffect(std::string_view source);
 
   // A pass over a dmabuf (an output or capture buffer) or an offscreen layer.
   // Falsy when the target cannot be rendered into.
@@ -138,14 +168,16 @@ public:
 
 private:
   friend Texture;
+  friend Effect;
   friend Pass;
 
   struct Procs;
-  enum class Program { Texture, Rect, Encode };
+  enum class Program { Texture, Rect, Encode, Effect };
   struct PipelineKey {
     Program program;
     VkFormat format;
     bool blend;
+    VkShaderModule effect = VK_NULL_HANDLE;
     auto operator<=>(const PipelineKey &) const = default;
   };
   struct Imported {
@@ -210,6 +242,9 @@ private:
   VkShaderModule fullscreenVert_ = VK_NULL_HANDLE;
   VkShaderModule encodeFrag_ = VK_NULL_HANDLE;
   std::map<PipelineKey, VkPipeline> pipelines_;
+  std::uint32_t pushConstantSize_ = 0;
+  shaderc_compiler *compiler_ = nullptr;
+  std::unique_ptr<Texture> blank_;
   gfx::FormatSet textureFormats_;
   gfx::FormatSet renderFormats_;
   std::unordered_map<gfx::Buffer *, Imported> imported_;

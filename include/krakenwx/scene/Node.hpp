@@ -5,6 +5,7 @@
 #include "krakenwx/core/Signal.hpp"
 #include "krakenwx/gfx/Buffer.hpp"
 #include "krakenwx/render/Types.hpp"
+#include "krakenwx/scene/Effects.hpp"
 
 #include <memory>
 #include <optional>
@@ -44,6 +45,10 @@ public:
                     float originY = 0);
   float opacity() const { return opacity_; }
   void setOpacity(float opacity);
+  // Shadow, backdrop blur, border, colour, dissolve, custom shader, mesh.
+  const Effects &effects() const;
+  void setEffects(Effects effects);
+
   // Whether hit-testing may return this node (leaves only).
   bool input() const { return input_; }
   void setInput(bool input) { input_ = input; }
@@ -97,6 +102,7 @@ private:
   float originY_ = 0;
   Mat4 transform_;
   float opacity_ = 1;
+  std::unique_ptr<Effects> effects_;
 };
 
 // Groups children drawn in order, the last on top. A tree can clip its

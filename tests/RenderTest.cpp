@@ -31,8 +31,8 @@ bool near(Rgba got, Rgba want, int tolerance = 2) {
 }
 
 Quad quad(float x, float y, float width, float height) {
-  return {Mat3::translate(x, y) * Mat3::scale(width, height), width, height,
-          {}};
+  return {
+      Mat3::translate(x, y) * Mat3::scale(width, height), width, height, {}};
 }
 
 } // namespace
@@ -46,7 +46,7 @@ template <typename Renderer> void run(gfx::Device &device) {
 
   constexpr int size = 64;
   auto target = device.allocate(size, size, DRM_FORMAT_ABGR8888,
-                                 formats->modifiers, gfx::Device::Render);
+                                formats->modifiers, gfx::Device::Render);
   KWX_CHECK(target);
   gfx::BufferLock lock(target);
   auto image = gfx::MemoryBuffer::create(size, size, DRM_FORMAT_ABGR8888);
@@ -119,6 +119,29 @@ template <typename Renderer> void run(gfx::Device &device) {
   }
   KWX_CHECK(near(pixel(*image, 9, 9), {255, 255, 255, 255}));
   KWX_CHECK(near(pixel(*image, 60, 60), {0, 0, 0, 255}));
+
+  // Effects: compiled from the same source by both renderers.
+  KWX_CHECK(!renderer->createEffect("vec4 effect() { return nonsense; }"));
+  auto tint = renderer->createEffect(
+      "vec4 effect() { return vec4(p.u[0].rgb, 1.0) * sampleImage(uv).a; }");
+  KWX_CHECK(tint);
+  {
+    auto pass = renderer->begin(lock, Region(Rect(0, 0, size, size)));
+    pass.clear({0, 0, 0, 1});
+    EffectDraw draw;
+    draw.quad = quad(0, 0, 32, 32);
+    draw.uniforms[1] = 1; // green
+    pass.drawEffect(*tint, texture.get(), nullptr, draw);
+    draw.quad = quad(32, 32, 32, 32);
+    draw.quad.radii = {16, 16, 16, 16};
+    draw.opacity = 0.5f;
+    pass.drawEffect(*tint, nullptr, nullptr, draw); // the blank input
+    KWX_CHECK(pass.read(Rect(0, 0, size, size), *image));
+    pass.submit();
+  }
+  KWX_CHECK(near(pixel(*image, 16, 16), {0, 255, 0, 255}));
+  KWX_CHECK(near(pixel(*image, 33, 33), {0, 0, 0, 255})); // rounded off
+  tint.reset();
 
   pixels.reset();
   texture.reset();

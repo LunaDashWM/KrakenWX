@@ -12,10 +12,11 @@ LunaDash has two sessions, and KrakenWX one library for each:
   compositing window manager.
 
 The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). So far there are the event
-loop, signals, logging, springs, buffers and GBM allocation, sync timelines, the OpenGL ES
-and Vulkan renderers, the scene (transforms, damage, layers, snapshots, capture), the
-Wayland display and the X11 connection; the rest follows the migration order in that
-document.
+loop, signals and logging; buffers, GBM allocation and sync timelines; the OpenGL ES and
+Vulkan renderers with shader effects; the scene (transforms, damage, layers, snapshots,
+capture, shadows, borders, backdrop blur, colour, dissolve, meshes); the animation
+engine; the Wayland display and the X11 connection. The rest follows the migration order
+in that document.
 
 ## Building
 

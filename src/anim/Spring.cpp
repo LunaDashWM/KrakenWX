@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace kwx {
+namespace kwx::anim {
 
 void Spring::step(double &offset, double &velocity, double seconds) const {
   if (seconds <= 0.0)
@@ -43,4 +43,4 @@ bool Spring::settled(double offset, double velocity) const {
   return std::abs(offset) < restDistance && std::abs(velocity) < restSpeed;
 }
 
-} // namespace kwx
+} // namespace kwx::anim

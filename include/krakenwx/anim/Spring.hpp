@@ -1,6 +1,6 @@
 #pragma once
 
-namespace kwx {
+namespace kwx::anim {
 
 // A damped spring (unit mass). Interrupted motions keep their velocity.
 struct Spring {
@@ -18,4 +18,4 @@ struct Spring {
   bool settled(double offset, double velocity) const;
 };
 
-} // namespace kwx
+} // namespace kwx::anim

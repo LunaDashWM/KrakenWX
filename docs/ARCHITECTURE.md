@@ -238,7 +238,7 @@ run the same effect, compiled from the same source.
   rate, with VRR and with tearing.
 - **Springs** with exact steps for any frame length (LunaDash's `stepSceneSpring`),
   interruptible and retargetable while keeping velocity; **curves** (cubic Bézier,
-  steps); **timelines** that group and sequence animations.
+  steps); **timers** on the same clock that sequence animations.
 - **Animated values** (`Animated<T>`) that hold their current value, target, curve or
   spring, and a config that can inherit from a parent config, so one LunaDash setting can
   tune a whole family of animations (as Hyprland does with hyprutils' animation tree).
@@ -285,7 +285,7 @@ its copies until it switches to the library.
 | `core/log/Log`, `core/log/StallTrace` | `core/Log`, `core/StallTrace` (wired into `EventLoop`) | skeleton |
 | `core/process/LoopTask` | `core/LoopTask` (on `core::EventLoop`) | skeleton |
 | `window/animation/SceneAnimation` (`SceneSpring`, `stepSceneSpring`) | `anim/Spring` | skeleton |
-| `window/animation/SceneAnimation` (`Motion`, snapshots, open/close/slide) | `anim/` property animations, scene snapshots | scene |
+| `window/animation/SceneAnimation` (`Motion`, snapshots) | `anim::Animated` (a `Motion` is an `Animated<std::array<float, 4>>`), `scene::Snapshot` | anim (done) |
 | `core/templates/WaylandSlot.hpp`, `LunaClint.hpp` (`listen<>`) | `wayland/server/Slot.hpp` | surfaces |
 | `core/templates/Feature.hpp`, `Renderer.hpp` | `render/Renderer.hpp` concept | renderer |
 | `renderer/opengl/*` (GL dispatch, shaders, programs, textures, framebuffers) | `render/gles/` | renderer |

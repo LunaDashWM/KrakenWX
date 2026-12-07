@@ -14,6 +14,7 @@ function(krakenwx_test name)
 endfunction()
 
 krakenwx_test(CoreTest KrakenWX::common)
+krakenwx_test(AnimTest KrakenWX::common)
 krakenwx_test(GfxTest KrakenWX::common PkgConfig::KRAKENWX_DRM)
 krakenwx_test(RenderTest KrakenWX::common PkgConfig::KRAKENWX_DRM)
 krakenwx_test(SceneTest KrakenWX::common PkgConfig::KRAKENWX_DRM)

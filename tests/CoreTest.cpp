@@ -1,6 +1,5 @@
 #include "Check.hpp"
 
-#include "krakenwx/anim/Spring.hpp"
 #include "krakenwx/core/EventLoop.hpp"
 #include "krakenwx/core/LoopTask.hpp"
 #include "krakenwx/core/Signal.hpp"
@@ -71,36 +70,19 @@ static void eventLoop() {
 
   bool worked = false, done = false;
   std::optional<LoopTask> task;
-  task.emplace(*loop, [&] { worked = true; }, [&] {
-    done = true;
-    task.reset();
-  });
+  task.emplace(
+      *loop, [&] { worked = true; },
+      [&] {
+        done = true;
+        task.reset();
+      });
   KWX_CHECK(task->started());
   while (!done)
     KWX_CHECK(loop->dispatch(1000));
   KWX_CHECK(worked && !task);
 }
 
-static void springs() {
-  for (const double damping : {0.5, 1.0, 2.0}) {
-    Spring spring{.stiffness = 400.0, .dampingRatio = damping};
-    double offset = 100.0, velocity = 0.0;
-    for (int frame = 0; frame < 600 && !spring.settled(offset, velocity);
-         ++frame)
-      spring.step(offset, velocity, 1.0 / 144.0);
-    KWX_CHECK(spring.settled(offset, velocity));
-
-    // One long step lands where many short ones do.
-    double a = 100.0, va = 0.0, b = 100.0, vb = 0.0;
-    spring.step(a, va, 0.1);
-    for (int i = 0; i < 10; ++i)
-      spring.step(b, vb, 0.01);
-    KWX_CHECK(std::abs(a - b) < 1e-9 && std::abs(va - vb) < 1e-9);
-  }
-}
-
 int main() {
   signals();
   eventLoop();
-  springs();
 }

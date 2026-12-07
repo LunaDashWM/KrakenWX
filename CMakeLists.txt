@@ -62,6 +62,9 @@ add_library(krakenwx-warnings INTERFACE)
 target_compile_options(krakenwx-warnings INTERFACE -Wall -Wextra -Wpedantic)
 
 add_library(krakenwx-common
+    src/anim/Animator.cpp
+    src/anim/Config.cpp
+    src/anim/Curve.cpp
     src/anim/Spring.cpp
     src/core/EventLoop.cpp
     src/core/Log.cpp

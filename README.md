@@ -15,7 +15,8 @@ The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). So far there are 
 loop, signals and logging; buffers, GBM allocation and sync timelines; the OpenGL ES and
 Vulkan renderers with shader effects; the scene (transforms, damage, layers, snapshots,
 capture, shadows, borders, backdrop blur, colour, dissolve, meshes); the animation
-engine; the Wayland display, output model and headless backend; the X11 connection. The rest follows the migration order
+engine; the Wayland display, session, output model, and DRM and headless
+backends; the X11 connection. The rest follows the migration order
 in that document.
 
 ## Building
@@ -35,9 +36,11 @@ ctest --test-dir build
 At least one session must be enabled. Libraries are static unless `BUILD_SHARED_LIBS` is
 set.
 
-Dependencies so far: a C++20 compiler, CMake 3.22, pkg-config, wayland-server and
-wayland-client (Wayland session and its tests), and xcb with the composite, damage, dri3,
-present, randr, shape, sync, xfixes, xinput and xkb extensions (X11 session).
+Dependencies so far: a C++20 compiler, CMake 3.22, pkg-config, libdrm, gbm, pixman, EGL
+with GLESv2, Vulkan and shaderc; wayland-server, libseat, libudev, libdisplay-info and
+libxcvt for the Wayland session (wayland-client for its tests); xcb with the composite,
+damage, dri3, present, randr, shape, sync, xfixes, xinput and xkb extensions for the X11
+session.
 
 ## License
 

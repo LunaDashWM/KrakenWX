@@ -112,14 +112,19 @@ target_link_libraries(krakenwx-common
 
 if(KRAKENWX_WAYLAND)
     pkg_check_modules(KRAKENWX_WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)
+    pkg_check_modules(KRAKENWX_SESSION REQUIRED IMPORTED_TARGET
+            libseat libudev libdisplay-info libxcvt)
     add_library(krakenwx-wayland
+        src/wayland/backend/drm/Drm.cpp
+        src/wayland/backend/drm/Kms.cpp
         src/wayland/backend/headless/Headless.cpp
         src/wayland/output/Output.cpp
-        src/wayland/server/Display.cpp)
+        src/wayland/server/Display.cpp
+        src/wayland/session/Session.cpp)
     add_library(KrakenWX::wayland ALIAS krakenwx-wayland)
     target_link_libraries(krakenwx-wayland
         PUBLIC krakenwx-common PkgConfig::KRAKENWX_WAYLAND_SERVER
-        PRIVATE krakenwx-warnings)
+        PRIVATE krakenwx-warnings PkgConfig::KRAKENWX_DRM PkgConfig::KRAKENWX_SESSION)
 endif()
 
 if(KRAKENWX_X11)

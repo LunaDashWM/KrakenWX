@@ -23,6 +23,7 @@ if(KRAKENWX_WAYLAND)
     pkg_check_modules(KRAKENWX_WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
     krakenwx_test(WaylandDisplayTest KrakenWX::wayland PkgConfig::KRAKENWX_WAYLAND_CLIENT)
     krakenwx_test(WaylandOutputTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM)
+    krakenwx_test(DrmProbeTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM)
 endif()
 
 if(KRAKENWX_X11)

@@ -79,6 +79,7 @@ KrakenWX/
 │   ├── xproto/                X protocol client code shared by both sessions (xcb):
 │   │                          atoms, ICCCM, EWMH, icons, selections
 │   ├── wayland/               ── Wayland session ──
+│   │   ├── session/           libseat seat, device access, VT switching, udev GPU hotplug
 │   │   ├── server/            wl_display, clients, wl_surface, subsurfaces
 │   │   │   └── protocols/     one file per protocol global
 │   │   ├── output/            output state, frame scheduler, present modes, layout
@@ -176,13 +177,23 @@ and its subsurfaces) comes with the Wayland server.
 `server/` owns the `wl_display`, clients, `wl_surface` state (double-buffered, explicit
 sync, commit timing) and the protocol globals, each with a LunaDash-shaped API.
 `output/` applies `OutputState` atomically (test, then commit) and schedules frames in
-three present modes: vsync, async (tearing) and adaptive (VRR). Commits run on a commit
-thread as late before vblank as the measured render time allows, and the cursor plane can
-be updated after the frame is submitted. `seat/` and `input/`
+three present modes: vsync, async (tearing) and adaptive (VRR).
+`predictPresentation()` gives the vblank a frame committed now will reach, which is the
+time animations are evaluated at. `seat/` and `input/`
 implement one seat with LunaDash's focus model on libinput and xkbcommon, with typed
 device configuration (accel profile and speed, tap, natural scroll, disable-while-typing).
-`backend/drm` is atomic KMS only, with libseat, udev and libdisplay-info. Multi-GPU is
-out of scope for now. `backend/headless` refreshes outputs on a timerfd aligned to a
+`session/` holds the seat (libseat: logind, seatd or direct), opens device nodes through
+it and watches udev for GPU hot-plug. `backend/drm` is atomic KMS only. Frames are
+nonblocking commits that carry the render fence as `IN_FENCE_FD`; the page-flip event is
+the presentation, and `scheduleFrame()` waits for the next vblank with a CRTC sequence
+event. Tearing frames are async flips: they may change only the framebuffer and take no
+fence, so the backend waits for the fence on the event loop and falls back to a vblank
+flip when the driver refuses. HDR10 sets `HDR_OUTPUT_METADATA` and `Colorspace`; gamma
+ramps, the colour matrix, `max bpc` and the content type map to their KMS properties.
+Cursor moves ride in the next frame's commit, or in a cursor-only commit when no frame is
+coming; a frame committed during a cursor-only flip is queued behind it. Modes the display
+does not list get CVT timings (libxcvt), and EDID is read with libdisplay-info. A DRM
+lease fd works in place of the session. Multi-GPU is out of scope for now. `backend/headless` refreshes outputs on a timerfd aligned to a
 vblank grid, so frame pacing, presentation feedback and tearing can be tested without a
 display.
 
@@ -319,7 +330,7 @@ KrakenWX provides *how*.
 Common: libdrm, gbm, egl, glesv2, vulkan, shaderc (`glslc` at build time, the library
 for custom effects at run time), pixman.
 Wayland session: wayland-server, wayland-client, wayland-protocols, wayland-scanner,
-libinput, libseat, libudev, xkbcommon, libdisplay-info, xcb (XWayland WM), Xwayland at
+libinput, libseat, libudev, xkbcommon, libdisplay-info, libxcvt, xcb (XWayland WM), Xwayland at
 run time. X11 session: xcb with composite, damage, xfixes, present, randr, xinput, dri3,
 sync, shape, xkb, icccm, ewmh, res, and xkbcommon-x11.
 

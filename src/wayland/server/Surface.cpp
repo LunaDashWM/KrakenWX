@@ -347,7 +347,7 @@ void Surface::apply(SurfaceState &state) {
     if (child)
       child->parentCommitted();
   if (role_)
-    role_->committed();
+    role_->applied();
   committed.emit();
 }
 

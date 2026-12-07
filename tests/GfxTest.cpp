@@ -44,14 +44,14 @@ static void device(EventLoop &loop) {
     std::fprintf(stderr, "no render node, skipping device checks\n");
     return;
   }
-  auto buffer = device->allocate(64, 32, DRM_FORMAT_XRGB8888, {}, Device::Render);
+  auto buffer =
+      device->allocate(64, 32, DRM_FORMAT_XRGB8888, {}, Device::Render);
   KWX_CHECK(buffer && buffer->dmabuf());
   KWX_CHECK(buffer->dmabuf()->width == 64 && buffer->dmabuf()->planeCount >= 1);
   const std::uint64_t chosen = buffer->dmabuf()->modifier;
   auto explicitModifier = device->allocate(64, 32, DRM_FORMAT_XRGB8888,
                                            {&chosen, 1}, Device::Render);
-  KWX_CHECK(explicitModifier &&
-            explicitModifier->dmabuf()->modifier == chosen);
+  KWX_CHECK(explicitModifier && explicitModifier->dmabuf()->modifier == chosen);
   Dmabuf copy;
   KWX_CHECK(buffer->dmabuf()->duplicate(copy));
   KWX_CHECK(DmabufBuffer::create(std::move(copy)));

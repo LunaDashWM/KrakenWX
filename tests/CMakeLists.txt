@@ -26,6 +26,8 @@ if(KRAKENWX_WAYLAND)
     krakenwx_test(DrmProbeTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM)
     krakenwx_test(WaylandSurfaceTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM
         PkgConfig::KRAKENWX_WAYLAND_CLIENT)
+    krakenwx_test(XdgShellTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM
+        PkgConfig::KRAKENWX_WAYLAND_CLIENT)
 endif()
 
 if(KRAKENWX_X11)

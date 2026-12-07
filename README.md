@@ -15,7 +15,7 @@ The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). So far there are 
 loop, signals and logging; buffers, GBM allocation and sync timelines; the OpenGL ES and
 Vulkan renderers with shader effects; the scene (transforms, damage, layers, snapshots,
 capture, shadows, borders, backdrop blur, colour, dissolve, meshes); the animation
-engine; the Wayland display, surfaces and subsurfaces, session, output model, and DRM and headless
+engine; the Wayland display, surfaces and subsurfaces, xdg-shell, session, output model, and DRM and headless
 backends; the X11 connection. The rest follows the migration order
 in that document.
 

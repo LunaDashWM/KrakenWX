@@ -70,7 +70,7 @@ public:
   // posted an error).
   virtual bool precommit(const SurfaceState &) { return true; }
   // After the commit was applied.
-  virtual void committed() {}
+  virtual void applied() {}
 };
 
 // A wl_surface.

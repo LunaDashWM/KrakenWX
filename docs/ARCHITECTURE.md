@@ -182,6 +182,10 @@ commits until the parent commits, which applies the whole tree at once. Client b
 one per `wl_buffer`, released to the client when the last lock on them goes.
 `SurfaceTree` mirrors a surface and its subsurfaces into scene nodes and sends frame
 callbacks when a frame showing them is submitted.
+`XdgShell` implements xdg_wm_base v7: configures carry serials and become current on
+the commit after their ack; the first commit asks the compositor for a configure (a
+0x0 one goes out when nobody answers), and a null buffer unmaps and resets the window.
+Popups are placed by `XdgPositioner::unconstrain()` (flip, slide, then resize, per axis).
 `output/` applies `OutputState` atomically (test, then commit) and schedules frames in
 three present modes: vsync, async (tearing) and adaptive (VRR).
 `predictPresentation()` gives the vblank a frame committed now will reach, which is the

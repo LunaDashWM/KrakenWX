@@ -4,91 +4,13 @@
 #include "krakenwx/wayland/server/Surface.hpp"
 #include "krakenwx/wayland/server/SurfaceTree.hpp"
 
+#include "WaylandClient.hpp"
+
 #include <drm_fourcc.h>
-#include <wayland-client.h>
-
-#include <sys/mman.h>
-#include <unistd.h>
-
-#include <atomic>
-#include <cstring>
-#include <functional>
-#include <thread>
 
 using namespace kwx;
 using namespace kwx::wayland;
-
-namespace {
-
-// The client runs one step, then waits until the server checked it.
-struct Steps {
-  std::atomic<int> done{0};
-  std::atomic<int> checked{0};
-  std::atomic<bool> finished{false};
-  void reached(int step) {
-    done = step;
-    while (checked < step)
-      std::this_thread::yield();
-  }
-};
-
-struct Client {
-  wl_display *display = nullptr;
-  wl_compositor *compositor = nullptr;
-  wl_subcompositor *subcompositor = nullptr;
-  wl_shm *shm = nullptr;
-  // Destroyed before disconnecting.
-  std::vector<void *> proxies;
-
-  template <typename T> T *keep(T *proxy) {
-    proxies.push_back(proxy);
-    return proxy;
-  }
-  void disconnect() {
-    for (void *proxy : proxies)
-      wl_proxy_destroy(static_cast<wl_proxy *>(proxy));
-    wl_display_disconnect(display);
-  }
-
-  wl_buffer *buffer(int width, int height, std::uint32_t argb) {
-    const int stride = width * 4, size = stride * height;
-    const int fd = memfd_create("kwx-test", MFD_CLOEXEC);
-    KWX_CHECK(fd >= 0 && ftruncate(fd, size) == 0);
-    auto *pixels = static_cast<std::uint32_t *>(
-        mmap(nullptr, static_cast<std::size_t>(size), PROT_READ | PROT_WRITE,
-             MAP_SHARED, fd, 0));
-    for (int i = 0; i < width * height; ++i)
-      pixels[i] = argb;
-    munmap(pixels, static_cast<std::size_t>(size));
-    wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
-    wl_buffer *buffer = wl_shm_pool_create_buffer(
-        pool, 0, width, height, stride, WL_SHM_FORMAT_ARGB8888);
-    wl_shm_pool_destroy(pool);
-    close(fd);
-    return keep(buffer);
-  }
-};
-
-const wl_registry_listener kRegistry = {
-    .global =
-        [](void *data, wl_registry *registry, std::uint32_t name,
-           const char *interface, std::uint32_t) {
-          auto *client = static_cast<Client *>(data);
-          if (std::strcmp(interface, wl_compositor_interface.name) == 0)
-            client->compositor = client->keep(static_cast<wl_compositor *>(
-                wl_registry_bind(registry, name, &wl_compositor_interface, 6)));
-          else if (std::strcmp(interface, wl_subcompositor_interface.name) == 0)
-            client->subcompositor =
-                client->keep(static_cast<wl_subcompositor *>(wl_registry_bind(
-                    registry, name, &wl_subcompositor_interface, 1)));
-          else if (std::strcmp(interface, wl_shm_interface.name) == 0)
-            client->shm = client->keep(static_cast<wl_shm *>(
-                wl_registry_bind(registry, name, &wl_shm_interface, 1)));
-        },
-    .global_remove = [](void *, wl_registry *, std::uint32_t) {},
-};
-
-} // namespace
+using kwx::test::Client;
 
 int main() {
   auto loop = EventLoop::create();
@@ -107,16 +29,11 @@ int main() {
       tree = std::make_unique<SurfaceTree>(surface, scene.root());
   });
 
-  Steps steps;
+  test::Steps steps;
   bool frameDone = false, released = false, failed = false;
   std::uint32_t error = 0;
   std::thread clientThread([&] {
-    Client client;
-    client.display = wl_display_connect(socket.c_str());
-    wl_registry *registry =
-        client.keep(wl_display_get_registry(client.display));
-    wl_registry_add_listener(registry, &kRegistry, &client);
-    wl_display_roundtrip(client.display);
+    Client client(socket);
 
     // 1: a parent with a buffer, a synchronized child committed alone.
     wl_surface *parent =
@@ -207,13 +124,7 @@ int main() {
     }
     }
   };
-  while (!steps.finished) {
-    KWX_CHECK(loop->dispatch(10));
-    if (const int step = steps.done; step > steps.checked) {
-      check(step);
-      steps.checked = step;
-    }
-  }
+  steps.serve(*loop, check);
   clientThread.join();
   KWX_CHECK(frameDone && released);
   KWX_CHECK(failed && error == EPROTO);

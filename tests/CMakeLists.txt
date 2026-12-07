@@ -1,0 +1,24 @@
+# Tests never reach the live session: no display variables, a private runtime dir.
+set(KRAKENWX_TEST_ENVIRONMENT
+    "DISPLAY=unset:" "WAYLAND_DISPLAY=unset:" "WAYLAND_SOCKET=unset:"
+    "XDG_RUNTIME_DIR=set:${CMAKE_CURRENT_BINARY_DIR}/runtime")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/runtime")
+
+function(krakenwx_test name)
+    add_executable(${name} ${name}.cpp)
+    target_link_libraries(${name} PRIVATE ${ARGN} krakenwx-warnings)
+    add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES
+        ENVIRONMENT_MODIFICATION "${KRAKENWX_TEST_ENVIRONMENT}")
+endfunction()
+
+krakenwx_test(CoreTest KrakenWX::common)
+
+if(KRAKENWX_WAYLAND)
+    pkg_check_modules(KRAKENWX_WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
+    krakenwx_test(WaylandDisplayTest KrakenWX::wayland PkgConfig::KRAKENWX_WAYLAND_CLIENT)
+endif()
+
+if(KRAKENWX_X11)
+    krakenwx_test(X11ConnectionTest KrakenWX::x11)
+endif()

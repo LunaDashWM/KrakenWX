@@ -1,0 +1,41 @@
+# KrakenWX
+
+KrakenWX is the display-server library of the [LunaDash](https://github.com/LuYishan-4/LunaDash)
+desktop, replacing wlroots. It is built for LunaDash alone: performance first, tearing,
+VRR and HDR as first-class output state, OpenGL ES and Vulkan renderers, and a scene with
+transforms, layers, snapshots, meshes and shader effects for animations wlroots cannot do.
+
+LunaDash has two sessions, and KrakenWX one library for each:
+
+- **Wayland session** (`KrakenWX::wayland`): LunaDash is the display server, on DRM/KMS.
+- **X11 session** (`KrakenWX::x11`): Xorg is the display server and LunaDash its
+  compositing window manager.
+
+The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The library is at its
+beginning: the event loop, signals, logging, springs, the Wayland display and the X11
+connection exist; everything else follows the migration order in that document.
+
+## Building
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build
+```
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `KRAKENWX_WAYLAND` | `ON` | Build the Wayland session library |
+| `KRAKENWX_X11` | `ON` | Build the X11 session library |
+| `KRAKENWX_TESTS` | `ON` when top-level | Build the tests |
+
+At least one session must be enabled. Libraries are static unless `BUILD_SHARED_LIBS` is
+set.
+
+Dependencies so far: a C++20 compiler, CMake 3.22, pkg-config, wayland-server and
+wayland-client (Wayland session and its tests), and xcb with the composite, damage, dri3,
+present, randr, shape, sync, xfixes, xinput and xkb extensions (X11 session).
+
+## License
+
+GPL-3.0-only, like LunaDash. See [LICENSE](LICENSE).

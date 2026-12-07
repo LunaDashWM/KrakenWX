@@ -1,0 +1,308 @@
+# KrakenWX architecture
+
+KrakenWX is the display-server library behind the LunaDash desktop. It replaces wlroots.
+It is not a general toolkit for many compositors: every module is shaped by what LunaDash
+does, and anything LunaDash does not need is left out.
+
+LunaDash ships two sessions, the way KDE Plasma did: a **Wayland session**, where
+LunaDash is the display server, and an **X11 session**, where Xorg is the display server
+and LunaDash is the compositing window manager. KrakenWX provides one library for each,
+built from clearly divided source areas.
+
+## Goals
+
+- **Performance first.** Damage tracking everywhere, direct scanout and overlay planes,
+  zero-copy buffer import, explicit sync, no per-frame allocation, one renderer dispatch
+  per frame rather than per draw.
+- **Modern display features as first-class state:** tearing (async page flips), VRR
+  (adaptive sync), HDR (PQ / BT.2020, HDR metadata, colour management), and what a
+  renderer needs around them (formats and modifiers, gamma, CTM, presentation timing).
+- **X11 and Wayland in divided areas.** Shared code lives outside both. When something
+  differs between them, each side gets its own function rather than a forced common API
+  with flags and no-ops.
+- **Animation and effects as core features,** not workarounds: node transforms with
+  perspective, group opacity, snapshots that work for every client, mesh deformation,
+  and a shader effect chain per node. See [Animation and effects](#animation-and-effects).
+- **Two renderers:** OpenGL ES 3.2 and Vulkan, chosen at run time.
+- **No compatibility shims.** One version of each dependency, no `#if HAS_FEATURE`
+  switches inside a library. The only build-time choice is which session libraries to
+  build.
+- **C++20 API**, matching LunaDash. RAII ownership, typed signals, no C ABI.
+
+## Libraries and build options
+
+| CMake option | Default | Builds |
+| --- | --- | --- |
+| `KRAKENWX_WAYLAND` | `ON` | `KrakenWX::wayland` — the Wayland session |
+| `KRAKENWX_X11` | `ON` | `KrakenWX::x11` — the X11 session |
+
+At least one must be on. `KrakenWX::common` (everything outside the two areas) is always
+built and both session libraries link it. LunaDash builds one binary per enabled session
+(`lunadash-wayland`, `lunadash-x11`), like `kwin_wayland` and `kwin_x11`. Libraries are
+static by default so LunaDash gets full LTO.
+
+## What LunaDash uses from wlroots today
+
+Survey of `src/` on LunaDash `dev` (88 files touch `wlr_`, about 300 distinct symbols):
+
+| Area | wlroots pieces | Notes for KrakenWX |
+| --- | --- | --- |
+| Scene | `wlr_scene_tree/node/buffer/rect` (~120 tree uses), `for_each_buffer`, `node_at` | Heaviest use. LunaDash builds blur backdrops, rounded-corner clipping, opacity and thumbnails *around* wlroots' scene (`SceneBackdrop.c`, `WindowCorners`, `WindowGlass`). KrakenWX makes these scene features. |
+| Renderer | `wlr_renderer`, render pass, `wlr_texture`, gles2 EGL access, Vulkan selection | LunaDash has its own GL layer (`renderer/opengl`). |
+| Buffers | `wlr_buffer` impl/lock, dmabuf, `wlr_drm_format_set`, syncobj timelines | Explicit sync is required. |
+| Output | `wlr_output`, `wlr_output_state`, modes, custom modes, scale, gamma LUT (night light), `wlr_output_layout`, frame scheduling | Mostly single-output (`primaryOutput`); multi-output stays supported. Night light becomes a colour-pipeline stage so it works with HDR. |
+| Seat / input | `wlr_seat`, `wlr_cursor`, `wlr_xcursor_manager`, `wlr_keyboard`, raw libinput config, pointer constraints, relative pointer | Rebuilt around LunaDash's focus and grab model. |
+| Text input | text-input-v3, input-method-v2, virtual-keyboard | Kept. |
+| Shells | xdg-shell, xdg-decoration, layer-shell, session-lock, xdg-activation | Kept. |
+| Desktop protocols | foreign-toplevel (wlr + ext list), ext-workspace, ext-image-capture-source / copy-capture, screencopy, data-device, data-control, idle-notify / inhibit, presentation-time, viewporter, fractional-scale, single-pixel-buffer, cursor-shape, xdg-output, linux-dmabuf, linux-drm-syncobj, ext-background-effect | Kept. New: tearing-control, color-management-v1, content-type, fifo, commit-timing. |
+| XWayland | `wlr_xwayland` server and surfaces, icons via xcb-ewmh | Wayland session, using the shared X protocol module. |
+| Backends | `wlr_backend_autocreate` (DRM, nested X11, nested Wayland) | Explicit selection instead of autocreate. |
+
+## Layout
+
+```
+KrakenWX/
+├── CMakeLists.txt
+├── cmake/                     options, wayland-scanner and shader helpers
+├── protocols/                 protocol XML not shipped in wayland-protocols
+├── include/krakenwx/          public headers, mirroring src/
+├── src/
+│   ├── core/                  event loop, signals, logging, stall trace, geometry, loop tasks
+│   ├── gfx/                   formats + modifiers, buffers, dmabuf, GBM allocator, sync timelines
+│   ├── render/
+│   │   ├── gles/              OpenGL ES 3.2 renderer (EGL)
+│   │   ├── vulkan/            Vulkan renderer
+│   │   └── shaders/           one shader source for both renderers
+│   ├── anim/                  presentation clock, springs, curves, property animations
+│   ├── scene/                 scene graph: transforms, layers, snapshots, damage
+│   │   └── effects/           built-in effects and custom shader effects
+│   ├── xproto/                X protocol client code shared by both sessions (xcb):
+│   │                          atoms, ICCCM, EWMH, icons, selections
+│   ├── wayland/               ── Wayland session ──
+│   │   ├── server/            wl_display, clients, wl_surface, subsurfaces
+│   │   │   └── protocols/     one file per protocol global
+│   │   ├── output/            output state, frame scheduler, present modes, layout
+│   │   ├── seat/              wl_seat, focus, grabs, keyboard (xkb), pointer, cursor, touch
+│   │   ├── input/             libinput devices and their configuration
+│   │   ├── xwayland/          XWayland process and its window manager
+│   │   └── backend/
+│   │       ├── drm/           KMS atomic, libseat, udev hotplug, EDID, planes
+│   │       ├── headless/      offscreen outputs for tests and capture
+│   │       ├── wayland/       nested in a Wayland compositor (development)
+│   │       └── x11/           nested in an X server (development)
+│   └── x11/                   ── X11 session ──
+│       ├── connection/        xcb connection, required extensions, event dispatch
+│       ├── wm/                window management: redirect, frames, stacking, focus
+│       ├── composite/         Composite + Damage + DRI3 pixmap import into the scene
+│       ├── output/            RandR outputs, Present-based frame timing
+│       └── input/             XInput2 devices, key grabs, XKB, device properties
+├── tests/
+└── docs/
+```
+
+Rules:
+
+- `wayland/` and `x11/` never include each other. Both depend only on shared modules.
+- Shared modules never include `wayland/` or `x11/`. The scene sees client content
+  through a small surface interface (buffer, damage, input region, frame done) that each
+  area implements.
+- `xproto/` is shared because XWayland (Wayland session) and the X11 session speak the
+  same X window-management protocol. It holds protocol code only, no session logic.
+- Output, seat and input are per session: in the Wayland session KrakenWX owns the
+  hardware (KMS, libinput); in the X11 session Xorg owns it and KrakenWX talks RandR,
+  Present and XInput2. Each side has its own types and functions.
+
+## Rendering features by session
+
+| Feature | Wayland session | X11 session |
+| --- | --- | --- |
+| Tearing | `DRM_MODE_PAGE_FLIP_ASYNC`, per fullscreen surface via tearing-control | Present `PresentOptionAsync`; fullscreen windows unredirected |
+| VRR | Connector `VRR_ENABLED`, engaged for fullscreen content | Unredirected fullscreen windows with `_VARIABLE_REFRESH` (driver-dependent) |
+| HDR | PQ / BT.2020, `HDR_OUTPUT_METADATA`, `Colorspace`, `max bpc`, color-management-v1 | **Not available.** Xorg has no HDR output path. |
+| Gamma / night light | Colour-pipeline stage (CTM, `GAMMA_LUT`) | Colour-pipeline stage in the compositor's shaders |
+| Direct scanout | Overlay and primary planes | Unredirection of fullscreen windows |
+| Client buffers | dmabuf + linux-drm-syncobj | DRI3 `BuffersFromPixmap` dmabufs, SYNC fences |
+
+Session-specific capabilities are functions on that session's output type, for example
+`wayland::Output::setPresentMode(Vsync | Async | Adaptive)` and `wayland::Output::setHdr()`,
+and `x11::Output::unredirect(window)`. Neither session has stubs for what it cannot do.
+
+## Modules
+
+### core
+`EventLoop` is an epoll loop with fd sources, timers and a before-wait hook. The Wayland
+session plugs `wl_event_loop`'s fd into it; the X11 session plugs in the xcb fd.
+`Signal<Args...>` replaces `wl_signal`/`wl_listener` in the public API: typed, RAII
+disconnect, safe against disconnects during emission. Also: geometry types, logging,
+the stall trace and `LoopTask`.
+
+### gfx
+Buffers are reference-counted handles with a backing kind (dmabuf, shm, single-pixel).
+Format sets carry modifiers. `Allocator` is GBM. `SyncTimeline` wraps DRM syncobj
+timelines for client acquire/release points and KMS in/out fences.
+
+### render
+Two renderers, `gles::Renderer` (OpenGL ES 3.2 on EGL) and `vulkan::Renderer`, both
+satisfying one `Renderer` concept. LunaDash already builds renderers by composition
+rather than virtual hierarchies (`Templates::RendererTemplate`); KrakenWX keeps that:
+scene rendering is instantiated for each renderer and the choice is made once per frame
+through a `std::variant`, so draws never go through virtual calls.
+
+Shaders have one source written in GLSL ES 3.20 with a small prelude. The GLES renderer
+embeds the text; the Vulkan renderer compiles it to SPIR-V at build time with `glslc`.
+
+Rendering is in linear light into FP16 targets when an output is HDR or wide-gamut; a final
+encode pass writes PQ or sRGB into the scanout format. Night light, CTM and gamma are
+stages of that colour pipeline. Damage-aware passes, dmabuf import without copies,
+readback for thumbnails and capture.
+
+### scene
+A retained tree of nodes (`Tree`, `Buffer`, `Rect`, `SurfaceTree`) carrying transforms,
+opacity, clips, effects, input regions and per-output damage. Each frame the scene decides
+whether an output can use direct scanout (planes or unredirection) before falling back to
+composition. See below for what it adds over wlroots.
+
+### wayland session
+`server/` owns the `wl_display`, clients, `wl_surface` state (double-buffered, explicit
+sync, commit timing) and the protocol globals, each with a LunaDash-shaped API.
+`output/` applies `OutputState` atomically (test, then commit) and schedules frames in
+three present modes: vsync, async (tearing) and adaptive (VRR). Commits run on a commit
+thread as late before vblank as the measured render time allows, and the cursor plane can
+be updated after the frame is submitted. `seat/` and `input/`
+implement one seat with LunaDash's focus model on libinput and xkbcommon, with typed
+device configuration (accel profile and speed, tap, natural scroll, disable-while-typing).
+`backend/drm` is atomic KMS only, with libseat, udev and libdisplay-info. Multi-GPU is
+out of scope for now.
+
+### x11 session
+`connection/` connects to Xorg and requires Composite, Damage, XFixes, Present, RandR,
+XInput2, DRI3, SYNC and Shape. `wm/` is the window manager (substructure redirect,
+ICCCM/EWMH via `xproto/`, stacking, focus). `composite/` redirects windows, tracks damage
+and imports window pixmaps as dmabufs through DRI3. The compositor draws into the
+Composite overlay window with the same renderers and scene. `output/` follows RandR and
+times frames with Present. `input/` uses XInput2 and XKB; device settings go through
+libinput's X device properties. To develop the X11 session, run it inside Xephyr.
+
+## Animation and effects
+
+wlroots' scene only knows position, a destination size and per-buffer opacity. LunaDash
+works around that today (`window/animation/SceneAnimation`): it fakes scaling by resizing
+every buffer of a window, fades buffers one by one so overlapping subsurfaces show through,
+copies scene buffers to build open/close snapshots and has to skip snapshots for clients
+using explicit sync, and draws blur and rounded corners outside the scene. KrakenWX makes
+all of that part of the scene and adds what wlroots cannot do at all.
+
+**Scene capabilities**
+
+- **Transforms.** Every node has a 4×4 transform (translate, scale, rotate, skew,
+  perspective) about a chosen origin, applied to its whole subtree. Hit-testing and damage
+  follow the transform, so input keeps working on a scaled or tilted window.
+- **Layers.** Any subtree can render into an offscreen layer that is then drawn as one
+  image: correct group opacity, effects over a whole window (surface, subsurfaces,
+  decorations), and caching when the content does not change.
+- **Snapshots.** A subtree can be frozen into a snapshot that holds its buffers (and
+  their release points) instead of copying pixels. Works for every client, explicit sync
+  included, so open, close, minimise and workspace animations never skip a window.
+- **Meshes.** A node can be drawn on a subdivided grid whose vertices an effect moves:
+  wobbly windows, magic lamp / genie minimise, page curls, ripples.
+- **Effect chain.** Each node or layer has an ordered list of effects running in the
+  renderer.
+
+**Built-in effects**
+
+Backdrop blur (dual Kawase, recomputed only when what is behind changes), antialiased
+rounded corners, analytic drop shadows and glows (signed distance fields), borders and
+gradient borders, colour transforms (dim, saturation, tint, invert, night light),
+glass/noise, dissolve and other transition shaders, and the mesh deformations above.
+
+**Custom effects**
+
+LunaDash and its plugins can register effects: a shader in the shared shader language
+plus typed uniforms. Uniforms are animatable properties like any other. Both renderers
+run the same effect, compiled from the same source.
+
+**Animation engine (`anim/`)**
+
+- Driven by the **presentation clock**: each output predicts when its next frame reaches
+  the screen and animations are evaluated at that time, so motion is smooth at any refresh
+  rate, with VRR and with tearing.
+- **Springs** with exact steps for any frame length (LunaDash's `stepSceneSpring`),
+  interruptible and retargetable while keeping velocity; **curves** (cubic Bézier,
+  steps); **timelines** that group and sequence animations.
+- **Animated values** (`Animated<T>`) that hold their current value, target, curve or
+  spring, and a config that can inherit from a parent config, so one LunaDash setting can
+  tune a whole family of animations (as Hyprland does with hyprutils' animation tree).
+  Bézier curves are baked into lookup tables once.
+- **Property animations** on any scene property: transform components, opacity, clip
+  radius, layer, mesh parameters and effect uniforms.
+- Only outputs that show a running animation schedule frames; damage covers the animated
+  bounds before and after each step; with nothing animating the engine costs nothing.
+
+**Performance rules for effects**
+
+Layers and blur results are cached and re-rendered only when damaged. Effects on one node
+are fused into a single pass where possible. An output shows direct scanout whenever no
+effect or animation touches the fullscreen surface on it. Both sessions get the same
+effects, since in the X11 session KrakenWX composites everything except unredirected
+fullscreen windows.
+
+## References
+
+- **[aquamarine](https://github.com/hyprwm/aquamarine)** (BSD-3-Clause), Hyprland's
+  wlroots replacement, for the Wayland session's DRM backend and output model: an output
+  state with per-field dirty flags; test and commit plus asynchronous commits whose result
+  arrives as an event; per-output commit capabilities (queued, timed, VRR, tearing, late
+  cursor); a commit thread with a lead time before vblank; HDR metadata, wide colour
+  gamut, CTM, gamma and degamma LUTs, max bpc, colour range and content type as state;
+  explicit in and out fences. KrakenWX keeps these ideas but exposes them only on
+  `wayland::Output`, and adds the scene, renderers and protocols that aquamarine leaves to
+  the compositor.
+- **[hyprutils](https://github.com/hyprwm/hyprutils) `animation/`** (BSD-3-Clause):
+  animated variables, an animation manager, Bézier curves, springs and inheritable
+  animation configs. KrakenWX's `anim/` follows the same split.
+
+Both are design references. KrakenWX's code is its own; if code is ever taken from them,
+it keeps their BSD-3-Clause notice.
+
+## Taken from LunaDash
+
+Generic pieces of LunaDash move into KrakenWX instead of being rewritten. LunaDash keeps
+its copies until it switches to the library.
+
+| LunaDash source | KrakenWX | When |
+| --- | --- | --- |
+| `core/geometry/Geometry.hpp` | `core/Geometry.hpp` | skeleton |
+| `core/log/Log`, `core/log/StallTrace` | `core/Log`, `core/StallTrace` (wired into `EventLoop`) | skeleton |
+| `core/process/LoopTask` | `core/LoopTask` (on `core::EventLoop`) | skeleton |
+| `window/animation/SceneAnimation` (`SceneSpring`, `stepSceneSpring`) | `anim/Spring` | skeleton |
+| `window/animation/SceneAnimation` (`Motion`, snapshots, open/close/slide) | `anim/` property animations, scene snapshots | scene |
+| `core/templates/WaylandSlot.hpp`, `LunaClint.hpp` (`listen<>`) | `wayland/server/Slot.hpp` | surfaces |
+| `core/templates/Feature.hpp`, `Renderer.hpp` | `render/Renderer.hpp` concept | renderer |
+| `renderer/opengl/*` (GL dispatch, shaders, programs, textures, framebuffers) | `render/gles/` | renderer |
+| `renderer/opengl/shaders/*`, `blur/BlurPass` | `render/shaders/`, scene blur | renderer |
+| `renderer/clip/CornerGeometry` | rounded-corner effect | scene |
+| `renderer/color/NightColor` | colour-pipeline night-light stage | renderer |
+| `renderer/blur/SceneBackdrop`, `WindowGlass` | backdrop blur effect | scene |
+| `renderer/capture/ThumbnailReadback` | scene readback | scene |
+
+Each piece moves with the module that first uses it, so nothing sits in the library
+unbuilt or untested. Policy stays in LunaDash: window animation profiles, templates and
+which animation runs when (`AnimationProfile`, `WindowTemplate`) decide *what* to animate;
+KrakenWX provides *how*.
+
+## Dependencies
+
+Common: libdrm, gbm, egl, glesv2, vulkan, shaderc (`glslc`, build only), pixman.
+Wayland session: wayland-server, wayland-client, wayland-protocols, wayland-scanner,
+libinput, libseat, libudev, xkbcommon, libdisplay-info, xcb (XWayland WM), Xwayland at
+run time. X11 session: xcb with composite, damage, xfixes, present, randr, xinput, dri3,
+sync, shape, xkb, icccm, ewmh, res, and xkbcommon-x11.
+
+## Migration in LunaDash
+
+LunaDash keeps building against wlroots until KrakenWX covers a whole layer. Order: core
+and gfx; renderers; scene with layers, snapshots and effects; animation engine; Wayland session output with the DRM and headless backends;
+surfaces and xdg-shell; seat and input; the remaining protocols; XWayland; then the X11
+session. Each step lands behind LunaDash's existing component boundaries
+(`OutputComponent`, `XdgShellComponent`, `PointerComponent`, …), not through a wlroots
+compatibility layer.

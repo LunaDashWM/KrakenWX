@@ -1,7 +1,8 @@
 # Tests never reach the live session: no display variables, a private runtime dir.
 set(KRAKENWX_TEST_ENVIRONMENT
     "DISPLAY=unset:" "WAYLAND_DISPLAY=unset:" "WAYLAND_SOCKET=unset:"
-    "XDG_RUNTIME_DIR=set:${CMAKE_CURRENT_BINARY_DIR}/runtime")
+    "XDG_RUNTIME_DIR=set:${CMAKE_CURRENT_BINARY_DIR}/runtime"
+    "LSAN_OPTIONS=set:suppressions=${CMAKE_CURRENT_SOURCE_DIR}/lsan.supp:print_suppressions=0")
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/runtime")
 
 function(krakenwx_test name)
@@ -13,6 +14,7 @@ function(krakenwx_test name)
 endfunction()
 
 krakenwx_test(CoreTest KrakenWX::common)
+krakenwx_test(GfxTest KrakenWX::common PkgConfig::KRAKENWX_DRM)
 
 if(KRAKENWX_WAYLAND)
     pkg_check_modules(KRAKENWX_WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)

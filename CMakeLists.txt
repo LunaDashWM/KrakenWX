@@ -10,6 +10,7 @@ endif()
 
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
+pkg_check_modules(KRAKENWX_DRM REQUIRED IMPORTED_TARGET libdrm gbm)
 
 add_library(krakenwx-warnings INTERFACE)
 target_compile_options(krakenwx-warnings INTERFACE -Wall -Wextra -Wpedantic)
@@ -19,14 +20,20 @@ add_library(krakenwx-common
     src/core/EventLoop.cpp
     src/core/Log.cpp
     src/core/LoopTask.cpp
-    src/core/StallTrace.cpp)
+    src/core/StallTrace.cpp
+    src/core/UniqueFd.cpp
+    src/gfx/Buffer.cpp
+    src/gfx/Device.cpp
+    src/gfx/Format.cpp
+    src/gfx/Swapchain.cpp
+    src/gfx/SyncTimeline.cpp)
 add_library(KrakenWX::common ALIAS krakenwx-common)
 target_include_directories(krakenwx-common PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>)
 target_compile_features(krakenwx-common PUBLIC cxx_std_20)
 target_link_libraries(krakenwx-common
     PUBLIC Threads::Threads
-    PRIVATE krakenwx-warnings)
+    PRIVATE PkgConfig::KRAKENWX_DRM krakenwx-warnings)
 
 if(KRAKENWX_WAYLAND)
     pkg_check_modules(KRAKENWX_WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)

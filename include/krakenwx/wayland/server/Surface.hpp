@@ -85,6 +85,8 @@ public:
   wl_client *client() const { return wl_resource_get_client(resource_); }
 
   const SurfaceState &current() const { return current_; }
+  // The next commit's state, for protocol extensions (viewporter...).
+  SurfaceState &pending() { return pending_; }
   const std::shared_ptr<gfx::Buffer> &buffer() const { return current_.buffer; }
   // Surface-local size of what is on screen; 0x0 without a buffer.
   int width() const { return width_; }
@@ -116,6 +118,9 @@ public:
   int preferredScale() const { return preferredScale_; }
   void setPreferredScale(int scale);
 
+  // Before a commit is taken: protocol extensions check `pending` and set
+  // the flag to false after posting an error.
+  Signal<const SurfaceState &, bool &> validating;
   // After a commit became current (also for cached subsurface states).
   Signal<> committed;
   Signal<Subsurface &> newSubsurface;

@@ -286,7 +286,9 @@ bool Surface::setRole(std::unique_ptr<SurfaceRole> role,
 void Surface::resetRole() { role_.reset(); }
 
 void Surface::commit() {
-  if (role_ && !role_->precommit(pending_))
+  bool valid = true;
+  validating.emit(pending_, valid);
+  if (!valid || (role_ && !role_->precommit(pending_)))
     return;
   if (subsurface_) {
     // Synchronized subsurfaces wait for their parent's commit.

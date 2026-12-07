@@ -147,10 +147,16 @@ if(KRAKENWX_WAYLAND)
         src/wayland/server/Surface.cpp
         src/wayland/server/SurfaceTree.cpp
         src/wayland/server/XdgShell.cpp
+        src/wayland/server/protocols/LinuxDmabuf.cpp
+        src/wayland/server/protocols/SinglePixelBuffer.cpp
+        src/wayland/server/protocols/Viewporter.cpp
         src/wayland/session/Session.cpp)
     add_library(KrakenWX::wayland ALIAS krakenwx-wayland)
     krakenwx_protocols(krakenwx-wayland
-        stable/xdg-shell/xdg-shell.xml)
+        stable/linux-dmabuf/linux-dmabuf-v1.xml
+        stable/viewporter/viewporter.xml
+        stable/xdg-shell/xdg-shell.xml
+        staging/single-pixel-buffer/single-pixel-buffer-v1.xml)
     target_link_libraries(krakenwx-wayland
         PUBLIC krakenwx-common PkgConfig::KRAKENWX_WAYLAND_SERVER
         PRIVATE krakenwx-warnings PkgConfig::KRAKENWX_DRM PkgConfig::KRAKENWX_SESSION)

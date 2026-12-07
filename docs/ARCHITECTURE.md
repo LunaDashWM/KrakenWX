@@ -186,6 +186,10 @@ callbacks when a frame showing them is submitted.
 the commit after their ack; the first commit asks the compositor for a configure (a
 0x0 one goes out when nobody answers), and a null buffer unmaps and resets the window.
 Popups are placed by `XdgPositioner::unconstrain()` (flip, slide, then resize, per axis).
+Protocol extensions that add surface state (viewporter and those that follow) write into
+`Surface::pending()` and may refuse a commit through `Surface::validating`. linux-dmabuf v5
+shares a sealed format table and names the render device in its feedback; a new buffer is
+imported once through the compositor's check before the client gets it.
 `output/` applies `OutputState` atomically (test, then commit) and schedules frames in
 three present modes: vsync, async (tearing) and adaptive (VRR).
 `predictPresentation()` gives the vblank a frame committed now will reach, which is the

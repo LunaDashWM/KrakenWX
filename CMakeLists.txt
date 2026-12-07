@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(KrakenWX VERSION 0.1.0 LANGUAGES CXX)
+project(KrakenWX VERSION 0.1.0 LANGUAGES C CXX)
 
 option(KRAKENWX_WAYLAND "Build the Wayland session library" ON)
 option(KRAKENWX_X11 "Build the X11 session library" ON)
@@ -114,12 +114,38 @@ if(KRAKENWX_WAYLAND)
     pkg_check_modules(KRAKENWX_WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)
     pkg_check_modules(KRAKENWX_SESSION REQUIRED IMPORTED_TARGET
             libseat libudev libdisplay-info libxcvt)
+    pkg_get_variable(KRAKENWX_PROTOCOLS_DIR wayland-protocols pkgdatadir)
+    find_program(KRAKENWX_WAYLAND_SCANNER wayland-scanner REQUIRED)
+    set(KRAKENWX_PROTOCOLS_OUT "${CMAKE_CURRENT_BINARY_DIR}/protocols")
+    file(MAKE_DIRECTORY "${KRAKENWX_PROTOCOLS_OUT}")
+    # Server and client headers and the interface code of each protocol XML.
+    function(krakenwx_protocols target)
+        foreach(xml ${ARGN})
+            if(NOT IS_ABSOLUTE "${xml}")
+                set(xml "${KRAKENWX_PROTOCOLS_DIR}/${xml}")
+            endif()
+            get_filename_component(name "${xml}" NAME_WE)
+            set(out "${KRAKENWX_PROTOCOLS_OUT}/${name}")
+            add_custom_command(
+                OUTPUT "${out}-protocol.h" "${out}-client-protocol.h" "${out}-protocol.c"
+                COMMAND ${KRAKENWX_WAYLAND_SCANNER} server-header "${xml}" "${out}-protocol.h"
+                COMMAND ${KRAKENWX_WAYLAND_SCANNER} client-header "${xml}" "${out}-client-protocol.h"
+                COMMAND ${KRAKENWX_WAYLAND_SCANNER} private-code "${xml}" "${out}-protocol.c"
+                DEPENDS "${xml}" VERBATIM)
+            target_sources(${target} PRIVATE "${out}-protocol.c" "${out}-protocol.h"
+                "${out}-client-protocol.h")
+        endforeach()
+        target_include_directories(${target} PUBLIC "${KRAKENWX_PROTOCOLS_OUT}")
+    endfunction()
     add_library(krakenwx-wayland
         src/wayland/backend/drm/Drm.cpp
         src/wayland/backend/drm/Kms.cpp
         src/wayland/backend/headless/Headless.cpp
         src/wayland/output/Output.cpp
+        src/wayland/server/ClientBuffer.cpp
         src/wayland/server/Display.cpp
+        src/wayland/server/Surface.cpp
+        src/wayland/server/SurfaceTree.cpp
         src/wayland/session/Session.cpp)
     add_library(KrakenWX::wayland ALIAS krakenwx-wayland)
     target_link_libraries(krakenwx-wayland

@@ -10,10 +10,9 @@ std::unique_ptr<Display> Display::create(EventLoop &loop) {
     return nullptr;
   std::unique_ptr<Display> display(new Display(native));
   wl_event_loop *events = wl_display_get_event_loop(native);
-  display->source_ = loop.watch(wl_event_loop_get_fd(events),
-                                EventLoop::Readable, [events](std::uint32_t) {
-                                  wl_event_loop_dispatch(events, 0);
-                                });
+  display->source_ = loop.watch(
+      wl_event_loop_get_fd(events), EventLoop::Readable,
+      [events](std::uint32_t) { wl_event_loop_dispatch(events, 0); });
   if (!display->source_)
     return nullptr;
   display->flush_ =

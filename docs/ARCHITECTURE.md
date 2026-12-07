@@ -176,6 +176,12 @@ and its subsurfaces) comes with the Wayland server.
 ### wayland session
 `server/` owns the `wl_display`, clients, `wl_surface` state (double-buffered, explicit
 sync, commit timing) and the protocol globals, each with a LunaDash-shaped API.
+A surface's state is double-buffered field by field; synchronized subsurfaces cache their
+commits until the parent commits, which applies the whole tree at once. Client buffers
+(wl_shm through libwayland, and the buffers of other protocols) become `gfx::Buffer`s,
+one per `wl_buffer`, released to the client when the last lock on them goes.
+`SurfaceTree` mirrors a surface and its subsurfaces into scene nodes and sends frame
+callbacks when a frame showing them is submitted.
 `output/` applies `OutputState` atomically (test, then commit) and schedules frames in
 three present modes: vsync, async (tearing) and adaptive (VRR).
 `predictPresentation()` gives the vblank a frame committed now will reach, which is the

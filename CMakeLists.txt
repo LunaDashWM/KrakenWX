@@ -13,16 +13,42 @@ find_package(Threads REQUIRED)
 pkg_check_modules(KRAKENWX_DRM REQUIRED IMPORTED_TARGET libdrm gbm)
 pkg_check_modules(KRAKENWX_PIXMAN REQUIRED IMPORTED_TARGET pixman-1)
 pkg_check_modules(KRAKENWX_GLES REQUIRED IMPORTED_TARGET egl glesv2)
+pkg_check_modules(KRAKENWX_VULKAN REQUIRED IMPORTED_TARGET vulkan)
 
 set(KRAKENWX_SHADERS
     ${PROJECT_SOURCE_DIR}/src/render/shaders/Prelude.glsl
     ${PROJECT_SOURCE_DIR}/src/render/shaders/QuadParams.glsl
+    ${PROJECT_SOURCE_DIR}/src/render/shaders/Coverage.glsl
     ${PROJECT_SOURCE_DIR}/src/render/shaders/Quad.vert
     ${PROJECT_SOURCE_DIR}/src/render/shaders/Texture.frag
     ${PROJECT_SOURCE_DIR}/src/render/shaders/Rect.frag
     ${PROJECT_SOURCE_DIR}/src/render/shaders/Fullscreen.vert
     ${PROJECT_SOURCE_DIR}/src/render/shaders/Encode.frag)
 set(KRAKENWX_GENERATED ${PROJECT_BINARY_DIR}/generated)
+
+# SPIR-V for the Vulkan renderer: name, stage, sources.
+find_program(KRAKENWX_GLSLC glslc REQUIRED)
+set(KRAKENWX_SHADER_DIR ${PROJECT_SOURCE_DIR}/src/render/shaders)
+set(KRAKENWX_SPIRV)
+function(krakenwx_spirv name stage)
+    list(TRANSFORM ARGN PREPEND ${KRAKENWX_SHADER_DIR}/)
+    set(output ${KRAKENWX_GENERATED}/spirv/${name}.inc)
+    add_custom_command(
+        OUTPUT ${output}
+        COMMAND ${CMAKE_COMMAND} -DGLSLC=${KRAKENWX_GLSLC} -DSTAGE=${stage}
+                -DOUTPUT=${output} "-DSOURCES=${KRAKENWX_SHADER_DIR}/Prelude.glsl;${ARGN}"
+                -P ${PROJECT_SOURCE_DIR}/cmake/CompileShader.cmake
+        DEPENDS ${KRAKENWX_SHADER_DIR}/Prelude.glsl ${ARGN}
+                ${PROJECT_SOURCE_DIR}/cmake/CompileShader.cmake
+        COMMENT "Compiling ${name} to SPIR-V"
+        VERBATIM)
+    set(KRAKENWX_SPIRV ${KRAKENWX_SPIRV} ${output} PARENT_SCOPE)
+endfunction()
+krakenwx_spirv(QuadVert vert QuadParams.glsl Quad.vert)
+krakenwx_spirv(TextureFrag frag QuadParams.glsl Coverage.glsl Texture.frag)
+krakenwx_spirv(RectFrag frag QuadParams.glsl Coverage.glsl Rect.frag)
+krakenwx_spirv(FullscreenVert vert Fullscreen.vert)
+krakenwx_spirv(EncodeFrag frag Encode.frag)
 add_custom_command(
     OUTPUT ${KRAKENWX_GENERATED}/ShaderSources.hpp
     COMMAND ${CMAKE_COMMAND} -DOUTPUT=${KRAKENWX_GENERATED}/ShaderSources.hpp
@@ -50,14 +76,20 @@ add_library(krakenwx-common
     src/gfx/SyncTimeline.cpp
     src/render/gles/Egl.cpp
     src/render/gles/Renderer.cpp
-    ${KRAKENWX_GENERATED}/ShaderSources.hpp)
+    src/render/vulkan/Renderer.cpp
+    ${KRAKENWX_GENERATED}/ShaderSources.hpp
+    ${KRAKENWX_SPIRV})
 add_library(KrakenWX::common ALIAS krakenwx-common)
+# Vulkan structures are initialized as {sType}, leaving the rest zero.
+set_source_files_properties(src/render/vulkan/Renderer.cpp PROPERTIES
+    COMPILE_OPTIONS -Wno-missing-field-initializers)
 target_include_directories(krakenwx-common
     PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
-    PRIVATE ${KRAKENWX_GENERATED})
+    PRIVATE ${KRAKENWX_GENERATED} ${PROJECT_SOURCE_DIR}/src)
 target_compile_features(krakenwx-common PUBLIC cxx_std_20)
 target_link_libraries(krakenwx-common
     PUBLIC Threads::Threads PkgConfig::KRAKENWX_PIXMAN PkgConfig::KRAKENWX_GLES
+           PkgConfig::KRAKENWX_VULKAN
     PRIVATE PkgConfig::KRAKENWX_DRM krakenwx-warnings)
 
 if(KRAKENWX_WAYLAND)

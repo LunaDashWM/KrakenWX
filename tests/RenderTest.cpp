@@ -2,6 +2,7 @@
 
 #include "krakenwx/gfx/Device.hpp"
 #include "krakenwx/render/gles/Renderer.hpp"
+#include "krakenwx/render/vulkan/Renderer.hpp"
 
 #include <drm_fourcc.h>
 
@@ -36,19 +37,15 @@ Quad quad(float x, float y, float width, float height) {
 
 } // namespace
 
-int main() {
-  auto device = gfx::Device::openRenderNode();
-  if (!device) {
-    std::fprintf(stderr, "no render node, skipping\n");
-    return 0;
-  }
-  auto renderer = gles::Renderer::create(*device);
+// The same checks for both renderers: they draw identical pixels.
+template <typename Renderer> void run(gfx::Device &device) {
+  auto renderer = Renderer::create(device);
   KWX_CHECK(renderer);
   const auto *formats = renderer->renderFormats().find(DRM_FORMAT_ABGR8888);
   KWX_CHECK(formats);
 
   constexpr int size = 64;
-  auto target = device->allocate(size, size, DRM_FORMAT_ABGR8888,
+  auto target = device.allocate(size, size, DRM_FORMAT_ABGR8888,
                                  formats->modifiers, gfx::Device::Render);
   KWX_CHECK(target);
   gfx::BufferLock lock(target);
@@ -125,5 +122,14 @@ int main() {
 
   pixels.reset();
   texture.reset();
-  return 0;
+}
+
+int main() {
+  auto device = gfx::Device::openRenderNode();
+  if (!device) {
+    std::fprintf(stderr, "no render node, skipping\n");
+    return 0;
+  }
+  run<gles::Renderer>(*device);
+  run<vulkan::Renderer>(*device);
 }

@@ -25,6 +25,13 @@ struct Dmabuf {
 
   // False when an fd could not be duplicated.
   bool duplicate(Dmabuf &copy) const;
+
+  // Implicit synchronization, for users that track fences themselves
+  // (Vulkan): the fences a reader (`write` false) or a writer (`write` true)
+  // must wait for, merged into one sync file.
+  UniqueFd exportSyncFile(bool write) const;
+  // Adds `syncFile` to the buffer as a read or write fence.
+  bool importSyncFile(int syncFile, bool write) const;
 };
 
 // CPU-visible pixels, valid until Buffer::endAccess().

@@ -15,7 +15,7 @@ endfunction()
 
 krakenwx_test(CoreTest KrakenWX::common)
 krakenwx_test(GfxTest KrakenWX::common PkgConfig::KRAKENWX_DRM)
-krakenwx_test(GlesTest KrakenWX::common PkgConfig::KRAKENWX_DRM)
+krakenwx_test(RenderTest KrakenWX::common PkgConfig::KRAKENWX_DRM)
 
 if(KRAKENWX_WAYLAND)
     pkg_check_modules(KRAKENWX_WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)

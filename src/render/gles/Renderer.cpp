@@ -2,6 +2,7 @@
 #include "krakenwx/core/Log.hpp"
 
 #include "ShaderSources.hpp"
+#include "render/Parameters.hpp"
 
 #include <GLES2/gl2ext.h>
 #include <drm_fourcc.h>
@@ -16,32 +17,11 @@
 
 namespace kwx::render::gles {
 
+using namespace detail;
+
 namespace {
 
 constexpr GLsizeiptr kUniformRingSize = 256 * 1024;
-
-struct QuadParams {
-  float column0[4], column1[4], column2[4];
-  float source[4];
-  float shape[4];
-  float radii[4];
-  float color[4];
-};
-
-struct EncodeParams {
-  float column0[4], column1[4], column2[4];
-  float options[4];
-};
-
-template <typename Params> void setColumns(Params &params, const Mat3 &m) {
-  float *columns[3] = {params.column0, params.column1, params.column2};
-  for (int j = 0; j < 3; ++j) {
-    columns[j][0] = m(0, j);
-    columns[j][1] = m(1, j);
-    columns[j][2] = m(2, j);
-    columns[j][3] = 0;
-  }
-}
 
 struct UploadFormat {
   std::uint32_t fourcc;
@@ -117,25 +97,6 @@ GLuint link(GLuint vertex, GLuint fragment) {
   return program;
 }
 
-// Target-pixel bounds of the unit square under `transform`.
-Rect quadBounds(const Mat3 &transform) {
-  float left = INFINITY, top = INFINITY, right = -INFINITY, bottom = -INFINITY;
-  for (const auto &[x, y] : {std::array<float, 2>{0, 0}, {1, 0}, {0, 1}, {1, 1}}) {
-    const auto point = transform.apply(x, y);
-    left = std::min(left, point[0]);
-    top = std::min(top, point[1]);
-    right = std::max(right, point[0]);
-    bottom = std::max(bottom, point[1]);
-  }
-  if (!std::isfinite(left) || !std::isfinite(top) || !std::isfinite(right) ||
-      !std::isfinite(bottom))
-    return {};
-  const int x = static_cast<int>(std::floor(left));
-  const int y = static_cast<int>(std::floor(top));
-  return {x, y, static_cast<int>(std::ceil(right)) - x,
-          static_cast<int>(std::ceil(bottom)) - y};
-}
-
 } // namespace
 
 Texture::~Texture() {
@@ -165,16 +126,16 @@ bool Renderer::initialize() {
       compile(GL_VERTEX_SHADER, {Prelude_glsl, QuadParams_glsl, Quad_vert})};
   texture2d_.id = link(quadVertex[0],
                        compile(GL_FRAGMENT_SHADER,
-                               {Prelude_glsl, QuadParams_glsl, Texture_frag}));
+                               {Prelude_glsl, QuadParams_glsl, Coverage_glsl, Texture_frag}));
   textureExternal_.id = link(
       quadVertex[1],
       compile(GL_FRAGMENT_SHADER,
               {"#extension GL_OES_EGL_image_external_essl3 : require\n"
                "#define EXTERNAL\n",
-               Prelude_glsl, QuadParams_glsl, Texture_frag}));
+               Prelude_glsl, QuadParams_glsl, Coverage_glsl, Texture_frag}));
   rect_.id = link(quadVertex[2],
                   compile(GL_FRAGMENT_SHADER,
-                          {Prelude_glsl, QuadParams_glsl, Rect_frag}));
+                          {Prelude_glsl, QuadParams_glsl, Coverage_glsl, Rect_frag}));
   encode_.id =
       link(compile(GL_VERTEX_SHADER, {Prelude_glsl, Fullscreen_vert}),
            compile(GL_FRAGMENT_SHADER, {Prelude_glsl, Encode_frag}));
@@ -422,26 +383,8 @@ void Pass::clear(const Color &color) {
 }
 
 void Pass::drawTexture(Texture &texture, const TextureDraw &draw) {
-  const float width = static_cast<float>(texture.width_);
-  const float height = static_cast<float>(texture.height_);
-  const Box source =
-      draw.source.empty() ? Box{0, 0, width, height} : draw.source;
-  QuadParams params{};
-  setColumns(params, projection_ * draw.quad.transform);
-  std::copy_n(std::array<float, 4>{source.x / width, source.y / height,
-                                   source.width / width,
-                                   source.height / height}
-                  .data(),
-              4, params.source);
-  std::copy_n(std::array<float, 4>{draw.quad.width, draw.quad.height,
-                                   draw.opacity,
-                                   static_cast<float>(draw.decode)}
-                  .data(),
-              4, params.shape);
-  std::copy_n(draw.quad.radii.data(), 4, params.radii);
-  const bool rounded = std::ranges::any_of(draw.quad.radii,
-                                           [](float r) { return r > 0; });
-
+  const QuadParams params =
+      textureParams(projection_, draw, texture.width_, texture.height_);
   auto &program = texture.target_ == GL_TEXTURE_EXTERNAL_OES
                       ? renderer_->textureExternal_
                       : renderer_->texture2d_;
@@ -456,7 +399,7 @@ void Pass::drawTexture(Texture &texture, const TextureDraw &draw) {
     texture.filterSet_ = true;
   }
   renderer_->bindParameters(&params, sizeof params);
-  if (texture.alpha_ || draw.opacity < 1 || rounded)
+  if (texture.alpha_ || draw.opacity < 1 || rounded(draw.quad.radii))
     glEnable(GL_BLEND);
   else
     glDisable(GL_BLEND);
@@ -465,21 +408,10 @@ void Pass::drawTexture(Texture &texture, const TextureDraw &draw) {
 }
 
 void Pass::drawRect(const RectDraw &draw) {
-  QuadParams params{};
-  setColumns(params, projection_ * draw.quad.transform);
-  std::copy_n(std::array<float, 4>{draw.quad.width, draw.quad.height, 1, 0}
-                  .data(),
-              4, params.shape);
-  std::copy_n(draw.quad.radii.data(), 4, params.radii);
-  std::copy_n(std::array<float, 4>{draw.color.r, draw.color.g, draw.color.b,
-                                   draw.color.a}
-                  .data(),
-              4, params.color);
-  const bool rounded = std::ranges::any_of(draw.quad.radii,
-                                           [](float r) { return r > 0; });
+  const QuadParams params = rectParams(projection_, draw);
   glUseProgram(renderer_->rect_.id);
   renderer_->bindParameters(&params, sizeof params);
-  if (draw.color.a < 1 || rounded)
+  if (draw.color.a < 1 || rounded(draw.quad.radii))
     glEnable(GL_BLEND);
   else
     glDisable(GL_BLEND);
@@ -488,10 +420,7 @@ void Pass::drawRect(const RectDraw &draw) {
 }
 
 void Pass::encode(Texture &linear, const Encoding &encoding) {
-  EncodeParams params{};
-  setColumns(params, encoding.matrix);
-  params.options[0] = static_cast<float>(encoding.transfer);
-  params.options[1] = encoding.scale;
+  const EncodeParams params = encodeParams(encoding);
   glUseProgram(renderer_->encode_.id);
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, linear.id_);

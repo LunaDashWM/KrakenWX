@@ -27,6 +27,9 @@ public:
                                 int age) override {
     return painter_.paint(output, target, age);
   }
+  bool canSample(const std::shared_ptr<gfx::Buffer> &buffer) override {
+    return renderer_->texture(buffer) != nullptr;
+  }
   bool capture(const Node &node, gfx::MemoryBuffer &into) override {
     return painter_.capture(node, into);
   }

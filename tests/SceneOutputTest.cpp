@@ -19,6 +19,14 @@ static void run(scene::Graphics::Api api) {
   if (!graphics && api == scene::Graphics::Api::Vulkan)
     return; // No Vulkan here.
   KWX_CHECK(graphics && graphics->api() == api);
+  // A buffer made with modifiers it renders into and samples it can sample.
+  const gfx::FormatSet both =
+      graphics->renderFormats().intersect(graphics->textureFormats());
+  const auto *argb = both.find(DRM_FORMAT_ARGB8888);
+  KWX_CHECK(argb);
+  auto sample = platform->device().allocate(
+      16, 16, DRM_FORMAT_ARGB8888, argb->modifiers, gfx::Device::Render);
+  KWX_CHECK(sample && graphics->canSample(sample));
   Output *output = nullptr;
   auto added = platform->newOutput.connect([&](Output &o) { output = &o; });
   platform->addOutput({320, 200, 60000}, graphics->renderFormats());

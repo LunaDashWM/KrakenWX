@@ -25,6 +25,9 @@ public:
   // Dmabufs it can sample, and those it can render into.
   virtual const gfx::FormatSet &textureFormats() const = 0;
   virtual const gfx::FormatSet &renderFormats() const = 0;
+  // Imports `buffer` for sampling; false when it cannot be (what
+  // LinuxDmabuf checks new client buffers with).
+  virtual bool canSample(const std::shared_ptr<gfx::Buffer> &buffer) = 0;
   // See Painter.
   virtual void setBackground(const render::Color &color) = 0;
   virtual std::optional<UniqueFd>

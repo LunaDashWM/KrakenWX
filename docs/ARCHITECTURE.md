@@ -299,11 +299,8 @@ has none. The window's size follows the host's configure, and close removes the 
 Host input arrives through `NestedInput`, a plain set of signals that the X11 nested
 backend shares, so a compositor feeds both into its seat the same way.
 
-`backend/x11` does the same in an X server. Each buffer becomes a DRI3 pixmap, cached
-until the buffer goes, and is shown with PresentPixmap. The pixmap is held until
-IdleNotify, and the damage is sent as an XFixes region. CompleteNotify drives `presented`,
-and NotifyMSC wakes a frame when nothing is in flight. Tearing maps to Present's async
-option. The keymap comes from xkbcommon-x11, keys and the pointer from XInput 2.2, and the
+`backend/x11` does the same in an X server, presenting through xproto's `PresentTarget`
+(described below). The keymap comes from xkbcommon-x11, keys and the pointer from XInput 2.2, and the
 host cursor is hidden so that the scene draws its own. ConfigureNotify resizes the output,
 and WM_DELETE_WINDOW removes it. The test runs a rootful Xwayland on a KrakenWX host
 inside the test, listening only on a socket in the private runtime directory.
@@ -320,6 +317,14 @@ the root's top-level windows (adopting those already there), reads their ICCCM/E
 state, and turns client messages into requests. It writes WM_STATE, _NET_WM_STATE,
 _NET_ACTIVE_WINDOW and the client lists, and it keeps focus. A session subclasses both:
 it makes its own windows, adds its own messages, and feeds events from its connection.
+
+`Present.hpp` is the DRI3 and Present client code. It finds the server's render device
+and the modifiers it takes, and it exports a pixmap as a dmabuf (a composited window's
+content). `PresentTarget` shows dmabufs on a window: each buffer becomes a DRI3 pixmap,
+cached until the buffer goes and held until IdleNotify. A frame waits for its fence, then
+goes out with PresentPixmap, with its damage as an XFixes region and tearing as the async
+option. CompleteNotify reports the presentation, and NotifyMSC wakes a frame when nothing
+is in flight. The nested X11 backend and the X11 session's overlay both present with it.
 
 ### XWayland
 `XWayland` locks a display (`/tmp/.XN-lock`), listens on its socket (and the abstract one),

@@ -58,7 +58,6 @@ private:
   std::uint32_t protocols_ = 0;
   std::uint32_t netWmName_ = 0;
   std::uint32_t utf8String_ = 0;
-  std::uint8_t presentOpcode_ = 0;
   std::uint8_t inputOpcode_ = 0;
   std::uint8_t xkbEvent_ = 0;
   std::int32_t keyboard_ = -1;

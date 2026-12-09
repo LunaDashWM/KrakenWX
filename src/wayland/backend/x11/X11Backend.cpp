@@ -1,13 +1,10 @@
 #include "krakenwx/wayland/backend/x11/X11Backend.hpp"
 
 #include "krakenwx/core/Log.hpp"
+#include "krakenwx/xproto/Present.hpp"
 #include "wayland/backend/NestedDevice.hpp"
 
-#include <drm_fourcc.h>
-#include <fcntl.h>
 #include <linux/input-event-codes.h>
-#include <sys/stat.h>
-#include <unistd.h>
 #include <xcb/dri3.h>
 #include <xcb/present.h>
 #include <xcb/xcb.h>
@@ -21,7 +18,6 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
-#include <unordered_map>
 
 namespace kwx::wayland::nested {
 
@@ -48,46 +44,24 @@ public:
 
   bool test(const OutputState &state) override;
   bool commit(const OutputState &state) override;
-  void scheduleFrame() override;
+  void scheduleFrame() override { target_->requestFrame(); }
 
   std::uint32_t window() const { return window_; }
+  xproto::PresentTarget &target() { return *target_; }
   void configured(int width, int height);
-  void completed(const xcb_present_complete_notify_event_t &event);
-  void idle(std::uint32_t pixmap);
 
 private:
-  struct Imported {
-    std::uint32_t pixmap;
-    gfx::BufferLock held;
-    Signal<>::Connection destroying;
-  };
-  struct Frame {
-    gfx::BufferLock buffer;
-    Region damage;
-    bool tearing;
-  };
-
-  std::uint32_t import(const gfx::BufferLock &lock);
-  void submit(const Frame &frame);
-  void framed();
-
   X11Backend &backend_;
   xcb_connection_t *connection_;
   std::uint32_t window_;
-  std::uint32_t eid_;
-  std::unordered_map<const gfx::Buffer *, std::unique_ptr<Imported>> imported_;
-  std::unique_ptr<EventLoop::Source> fenceSource_;
-  UniqueFd fence_;
-  std::uint32_t serial_ = 0;
-  int inFlight_ = 0;
-  bool notifyPending_ = false;
-  bool frameRequested_ = false;
+  std::unique_ptr<xproto::PresentTarget> target_;
+  Signal<const xproto::PresentTarget::Completion &>::Connection completed_;
+  Signal<>::Connection framed_;
 };
 
 X11Output::X11Output(X11Backend &backend, int number, int width, int height)
     : backend_(backend), connection_(backend.connection_),
-      window_(xcb_generate_id(connection_)),
-      eid_(xcb_generate_id(connection_)) {
+      window_(xcb_generate_id(connection_)) {
   name_ = "X11-" + std::to_string(number);
   description_ = "X11 window " + std::to_string(number);
   make_ = "KrakenWX";
@@ -123,9 +97,19 @@ X11Output::X11Output(X11Backend &backend, int number, int width, int height)
               XCB_INPUT_XI_EVENT_MASK_MOTION | XCB_INPUT_XI_EVENT_MASK_ENTER |
               XCB_INPUT_XI_EVENT_MASK_LEAVE};
   xcb_input_xi_select_events(connection_, window_, 1, &input.head);
-  xcb_present_select_input(connection_, eid_, window_,
-                           XCB_PRESENT_EVENT_MASK_COMPLETE_NOTIFY |
-                               XCB_PRESENT_EVENT_MASK_IDLE_NOTIFY);
+  target_ = std::make_unique<xproto::PresentTarget>(connection_, backend.loop_,
+                                                    window_, backend.depth_);
+  completed_ = target_->completed.connect(
+      [this](const xproto::PresentTarget::Completion &c) {
+        Presentation p;
+        p.when = anim::Time(std::chrono::microseconds(c.microseconds));
+        p.sequence = c.msc;
+        p.presented = c.presented;
+        p.vsync = c.presented && !c.async;
+        p.zeroCopy = c.flipped;
+        present(p);
+      });
+  framed_ = target_->frame.connect([this] { frame.emit(); });
   xcb_map_window(connection_, window_);
 }
 
@@ -135,39 +119,8 @@ X11Output::~X11Output() {
     backend_.pointerOutput_ = nullptr;
     backend_.input.pointerFocus.emit(nullptr);
   }
-  for (auto &[buffer, imported] : imported_)
-    xcb_free_pixmap(connection_, imported->pixmap);
+  target_.reset();
   xcb_destroy_window(connection_, window_);
-}
-
-std::uint32_t X11Output::import(const gfx::BufferLock &lock) {
-  if (const auto it = imported_.find(lock.get()); it != imported_.end())
-    return it->second->pixmap;
-  const gfx::Dmabuf &d = *lock->dmabuf();
-  std::uint32_t strides[4] = {};
-  std::uint32_t offsets[4] = {};
-  std::int32_t fds[4];
-  for (int i = 0; i < d.planeCount; ++i) {
-    // The request takes the descriptors and closes them.
-    fds[i] = fcntl(d.planes[i].fd.get(), F_DUPFD_CLOEXEC, 0);
-    strides[i] = d.planes[i].stride;
-    offsets[i] = d.planes[i].offset;
-  }
-  const std::uint32_t pixmap = xcb_generate_id(connection_);
-  xcb_dri3_pixmap_from_buffers(
-      connection_, pixmap, window_, static_cast<std::uint8_t>(d.planeCount),
-      static_cast<std::uint16_t>(d.width), static_cast<std::uint16_t>(d.height),
-      strides[0], offsets[0], strides[1], offsets[1], strides[2], offsets[2],
-      strides[3], offsets[3], backend_.depth_, 32, d.modifier, fds);
-  auto imported = std::make_unique<Imported>(Imported{pixmap, {}, {}});
-  const gfx::Buffer *key = lock.get();
-  imported->destroying = lock->destroying.connect([this, key] {
-    const auto it = imported_.find(key);
-    xcb_free_pixmap(connection_, it->second->pixmap);
-    imported_.erase(it);
-  });
-  imported_.emplace(key, std::move(imported));
-  return pixmap;
 }
 
 bool X11Output::test(const OutputState &state) {
@@ -189,93 +142,11 @@ bool X11Output::commit(const OutputState &state) {
   if (!test(state))
     return false;
   applied(state);
-  if (!state.has(OutputState::BufferField) || !state.buffer())
-    return true;
-  Frame frame{state.buffer(), state.damage(),
-              presentMode() == PresentMode::Tearing};
-  fence_ = state.fence() ? state.fence().duplicate() : UniqueFd();
-  if (!fence_) {
-    submit(frame);
-    return true;
-  }
-  // Presented once rendering into it is done.
-  fenceSource_ = backend_.loop_.watch(
-      fence_.get(), EventLoop::Readable,
-      [this, frame = std::move(frame)](std::uint32_t) mutable {
-        // Moves first: resetting the source destroys this handler.
-        Frame ready = std::move(frame);
-        X11Output *self = this;
-        self->fenceSource_.reset();
-        self->fence_.reset();
-        self->submit(ready);
-      });
+  if (state.has(OutputState::BufferField) && state.buffer())
+    target_->present(state.buffer(), state.damage(),
+                     state.fence() ? state.fence().duplicate() : UniqueFd(),
+                     presentMode() == PresentMode::Tearing);
   return true;
-}
-
-void X11Output::submit(const Frame &frame) {
-  const std::uint32_t pixmap = import(frame.buffer);
-  imported_.at(frame.buffer.get())->held = frame.buffer;
-  std::uint32_t update = XCB_NONE;
-  if (!frame.damage.empty()) {
-    std::vector<xcb_rectangle_t> rects;
-    for (const pixman_box32_t &b : frame.damage.boxes())
-      rects.push_back({static_cast<std::int16_t>(b.x1),
-                       static_cast<std::int16_t>(b.y1),
-                       static_cast<std::uint16_t>(b.x2 - b.x1),
-                       static_cast<std::uint16_t>(b.y2 - b.y1)});
-    update = xcb_generate_id(connection_);
-    xcb_xfixes_create_region(connection_, update,
-                             static_cast<std::uint32_t>(rects.size()),
-                             rects.data());
-  }
-  xcb_present_pixmap(connection_, window_, pixmap, ++serial_, XCB_NONE, update,
-                     0, 0, XCB_NONE, XCB_NONE, XCB_NONE,
-                     frame.tearing ? XCB_PRESENT_OPTION_ASYNC
-                                   : XCB_PRESENT_OPTION_NONE,
-                     0, 0, 0, 0, nullptr);
-  if (update)
-    xcb_xfixes_destroy_region(connection_, update);
-  ++inFlight_;
-}
-
-void X11Output::scheduleFrame() {
-  frameRequested_ = true;
-  if (inFlight_ || notifyPending_)
-    return;
-  // The next vblank: divisor 1 at any MSC past the current one.
-  xcb_present_notify_msc(connection_, window_, ++serial_, 0, 1, 0);
-  notifyPending_ = true;
-}
-
-void X11Output::framed() {
-  if (!frameRequested_)
-    return;
-  frameRequested_ = false;
-  frame.emit();
-}
-
-void X11Output::completed(const xcb_present_complete_notify_event_t &event) {
-  if (event.kind == XCB_PRESENT_COMPLETE_KIND_NOTIFY_MSC) {
-    notifyPending_ = false;
-    framed();
-    return;
-  }
-  --inFlight_;
-  Presentation p;
-  p.when = anim::Time(std::chrono::microseconds(event.ust));
-  p.sequence = event.msc;
-  p.presented = event.mode != XCB_PRESENT_COMPLETE_MODE_SKIP;
-  p.vsync = p.presented && presentMode() != PresentMode::Tearing;
-  p.zeroCopy = event.mode == XCB_PRESENT_COMPLETE_MODE_FLIP;
-  present(p);
-  if (!inFlight_)
-    framed();
-}
-
-void X11Output::idle(std::uint32_t pixmap) {
-  for (auto &[buffer, imported] : imported_)
-    if (imported->pixmap == pixmap)
-      imported->held.reset();
 }
 
 void X11Output::configured(int width, int height) {
@@ -355,7 +226,6 @@ bool X11Backend::init(xcb_connection_t *connection) {
     logWarning("the X server lacks DRI3 1.2, Present, XFixes or XInput 2.2");
     return false;
   }
-  presentOpcode_ = xcb_get_extension_data(c, &xcb_present_id)->major_opcode;
   inputOpcode_ = xcb_get_extension_data(c, &xcb_input_id)->major_opcode;
   if (!xkb_x11_setup_xkb_extension(c, 1, 0,
                                    XKB_X11_SETUP_XKB_EXTENSION_NO_FLAGS,
@@ -371,30 +241,10 @@ bool X11Backend::init(xcb_connection_t *connection) {
   xcb_xkb_select_events(c, static_cast<xcb_xkb_device_spec_t>(keyboard_),
                         xkbEvents, 0, xkbEvents, 0, 0, nullptr);
 
-  // The device the server renders with.
-  auto opened =
-      owned(xcb_dri3_open_reply(c, xcb_dri3_open(c, root_, 0), nullptr));
-  if (!opened) {
-    logWarning("DRI3 gave no device");
-    return false;
-  }
-  const UniqueFd drm(xcb_dri3_open_reply_fds(c, opened.reply)[0]);
-  struct stat st{};
-  device_ = openDevice(fstat(drm.get(), &st) == 0 ? st.st_rdev : 0);
+  device_ = openDevice(xproto::dri3Device(c, root_));
   if (!device_)
     return false;
-
-  auto modifiers = owned(xcb_dri3_get_supported_modifiers_reply(
-      c, xcb_dri3_get_supported_modifiers(c, root_, depth_, 32), nullptr));
-  for (const std::uint32_t format :
-       {DRM_FORMAT_XRGB8888, DRM_FORMAT_ARGB8888}) {
-    if (!modifiers || !modifiers->num_screen_modifiers)
-      formats_.add(format, DRM_FORMAT_MOD_INVALID);
-    else
-      for (std::uint32_t i = 0; i < modifiers->num_screen_modifiers; ++i)
-        formats_.add(format, xcb_dri3_get_supported_modifiers_screen_modifiers(
-                                 modifiers.reply)[i]);
-  }
+  formats_ = xproto::dri3Formats(c, root_, depth_);
 
   // The scene draws the cursor: the host's is hidden over the windows.
   const std::uint32_t empty = xcb_generate_id(c);
@@ -490,20 +340,9 @@ void X11Backend::handle(const void *raw) {
     return;
   }
   const auto *generic = static_cast<const xcb_ge_generic_event_t *>(raw);
-  if (generic->extension == presentOpcode_) {
-    if (generic->event_type == XCB_PRESENT_EVENT_COMPLETE_NOTIFY) {
-      const auto *complete =
-          static_cast<const xcb_present_complete_notify_event_t *>(raw);
-      if (X11Output *output = outputOf(complete->window))
-        output->completed(*complete);
-    } else if (generic->event_type == XCB_PRESENT_EVENT_IDLE_NOTIFY) {
-      const auto *idle =
-          static_cast<const xcb_present_idle_notify_event_t *>(raw);
-      if (X11Output *output = outputOf(idle->window))
-        output->idle(idle->pixmap);
-    }
-    return;
-  }
+  for (const auto &output : outputs_)
+    if (output->target().handle(event))
+      return;
   if (generic->extension != inputOpcode_)
     return;
   switch (generic->event_type) {

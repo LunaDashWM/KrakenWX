@@ -112,9 +112,11 @@ target_link_libraries(krakenwx-common
 
 # The X window-management protocol, shared by XWayland and the X11 session.
 if(KRAKENWX_WAYLAND OR KRAKENWX_X11)
-    pkg_check_modules(KRAKENWX_XPROTO REQUIRED IMPORTED_TARGET xcb)
+    pkg_check_modules(KRAKENWX_XPROTO REQUIRED IMPORTED_TARGET xcb xcb-dri3 xcb-present
+        xcb-xfixes libdrm)
     add_library(krakenwx-xproto
         src/xproto/Atoms.cpp
+        src/xproto/Present.cpp
         src/xproto/Properties.cpp
         src/xproto/Window.cpp
         src/xproto/WindowManager.cpp)

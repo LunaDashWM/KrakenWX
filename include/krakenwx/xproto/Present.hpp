@@ -28,7 +28,7 @@ std::shared_ptr<gfx::Buffer> bufferFromPixmap(xcb_connection_t *connection,
                                               xcb_pixmap_t pixmap);
 
 // Shows dmabufs on a window through DRI3 pixmaps and Present: what the
-// nested X11 backend and the X11 session's overlay present with.
+// nested X11 platform and the X11 session's overlay present with.
 class PresentTarget {
 public:
   PresentTarget(xcb_connection_t *connection, EventLoop &loop,

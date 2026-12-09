@@ -83,7 +83,7 @@ std::shared_ptr<DmabufBuffer> DmabufBuffer::create(Dmabuf attributes) {
 }
 
 std::shared_ptr<MemoryBuffer> MemoryBuffer::create(int width, int height,
-                                                  std::uint32_t format) {
+                                                   std::uint32_t format) {
   const auto *info = formatInfo(format);
   if (!info || width <= 0 || height <= 0)
     return nullptr;

@@ -6,12 +6,12 @@
 
 namespace kwx::wayland {
 
-// Where outputs (and, for the DRM backend, input devices) come from.
-class Backend {
+// Where outputs (and, for the DRM platform, input devices) come from.
+class Platform {
 public:
-  virtual ~Backend() = default;
-  Backend(const Backend &) = delete;
-  Backend &operator=(const Backend &) = delete;
+  virtual ~Platform() = default;
+  Platform(const Platform &) = delete;
+  Platform &operator=(const Platform &) = delete;
 
   // Announces the outputs present now, then those added later.
   virtual bool start() = 0;
@@ -21,7 +21,7 @@ public:
   Signal<Output &> newOutput;
 
 protected:
-  Backend() = default;
+  Platform() = default;
 };
 
 } // namespace kwx::wayland

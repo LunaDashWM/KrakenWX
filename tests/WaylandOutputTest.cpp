@@ -2,7 +2,7 @@
 
 #include "krakenwx/gfx/Swapchain.hpp"
 #include "krakenwx/render/gles/Renderer.hpp"
-#include "krakenwx/wayland/backend/headless/Headless.hpp"
+#include "krakenwx/wayland/platform/headless/Headless.hpp"
 
 #include <drm_fourcc.h>
 
@@ -11,19 +11,19 @@ using namespace kwx::wayland;
 
 int main() {
   auto loop = EventLoop::create();
-  auto backend = headless::Backend::create(*loop);
-  if (!backend) {
+  auto platform = headless::Platform::create(*loop);
+  if (!platform) {
     std::fprintf(stderr, "no render node, skipping\n");
     return 0;
   }
-  auto renderer = render::gles::Renderer::create(backend->device());
+  auto renderer = render::gles::Renderer::create(platform->device());
   KWX_CHECK(renderer);
 
   Output *output = nullptr;
-  auto added = backend->newOutput.connect([&](Output &o) { output = &o; });
-  backend->addOutput({64, 32, 240000}, renderer->renderFormats());
+  auto added = platform->newOutput.connect([&](Output &o) { output = &o; });
+  platform->addOutput({64, 32, 240000}, renderer->renderFormats());
   KWX_CHECK(!output);
-  KWX_CHECK(backend->start() && output);
+  KWX_CHECK(platform->start() && output);
   KWX_CHECK(output->name() == "HEADLESS-1" && output->modes().size() == 1);
 
   OutputState enable;
@@ -36,7 +36,7 @@ int main() {
   const auto modifiers =
       output->scanoutModifiers(DRM_FORMAT_ABGR8888, renderer->renderFormats());
   KWX_CHECK(!modifiers.empty());
-  gfx::Swapchain swapchain(backend->device(), 64, 32, DRM_FORMAT_ABGR8888,
+  gfx::Swapchain swapchain(platform->device(), 64, 32, DRM_FORMAT_ABGR8888,
                            modifiers,
                            gfx::Device::Render | gfx::Device::Scanout);
 
@@ -70,8 +70,8 @@ int main() {
 
   // Wrong sizes are refused; tearing presents without waiting for vblank.
   {
-    auto small = backend->device().allocate(8, 8, DRM_FORMAT_ABGR8888,
-                                            modifiers, gfx::Device::Render);
+    auto small = platform->device().allocate(8, 8, DRM_FORMAT_ABGR8888,
+                                             modifiers, gfx::Device::Render);
     OutputState wrong;
     wrong.setBuffer(gfx::BufferLock(small), Region());
     KWX_CHECK(!output->test(wrong) && !output->commit(wrong));

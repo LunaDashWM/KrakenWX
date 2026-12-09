@@ -1,4 +1,4 @@
-#include "krakenwx/wayland/backend/x11/X11Backend.hpp"
+#include "krakenwx/wayland/platform/x11/X11Platform.hpp"
 
 #include "krakenwx/core/Log.hpp"
 #include "krakenwx/gfx/Device.hpp"
@@ -39,7 +39,7 @@ double fixed(xcb_input_fp1616_t value) { return value / 65536.0; }
 // A window of the X server.
 class X11Output final : public wayland::Output {
 public:
-  X11Output(X11Backend &backend, int number, int width, int height);
+  X11Output(X11Platform &platform, int number, int width, int height);
   ~X11Output() override;
 
   bool test(const OutputState &state) override;
@@ -51,7 +51,7 @@ public:
   void configured(int width, int height);
 
 private:
-  X11Backend &backend_;
+  X11Platform &platform_;
   xcb_connection_t *connection_;
   std::uint32_t window_;
   std::unique_ptr<xproto::PresentTarget> target_;
@@ -59,33 +59,33 @@ private:
   Signal<>::Connection framed_;
 };
 
-X11Output::X11Output(X11Backend &backend, int number, int width, int height)
-    : backend_(backend), connection_(backend.connection_),
+X11Output::X11Output(X11Platform &platform, int number, int width, int height)
+    : platform_(platform), connection_(platform.connection_),
       window_(xcb_generate_id(connection_)) {
   name_ = "X11-" + std::to_string(number);
   description_ = "X11 window " + std::to_string(number);
   make_ = "KrakenWX";
   model_ = "X11";
   modes_ = {{width, height, 60000, true}};
-  formats_ = backend.formats_;
+  formats_ = platform.formats_;
   capabilities_.tearing = true;
   const std::uint32_t values[] = {XCB_EVENT_MASK_STRUCTURE_NOTIFY,
-                                  backend.cursor_};
-  xcb_create_window(connection_, backend.depth_, window_, backend.root_, 0, 0,
+                                  platform.cursor_};
+  xcb_create_window(connection_, platform.depth_, window_, platform.root_, 0, 0,
                     static_cast<std::uint16_t>(width),
                     static_cast<std::uint16_t>(height), 0,
-                    XCB_WINDOW_CLASS_INPUT_OUTPUT, backend.visual_,
+                    XCB_WINDOW_CLASS_INPUT_OUTPUT, platform.visual_,
                     XCB_CW_EVENT_MASK | XCB_CW_CURSOR, values);
   const std::string title = "KrakenWX - " + name_;
   xcb_change_property(connection_, XCB_PROP_MODE_REPLACE, window_,
-                      backend.netWmName_, backend.utf8String_, 8,
+                      platform.netWmName_, platform.utf8String_, 8,
                       static_cast<std::uint32_t>(title.size()), title.data());
   xcb_change_property(connection_, XCB_PROP_MODE_REPLACE, window_,
                       XCB_ATOM_WM_NAME, XCB_ATOM_STRING, 8,
                       static_cast<std::uint32_t>(title.size()), title.data());
   xcb_change_property(connection_, XCB_PROP_MODE_REPLACE, window_,
-                      backend.protocols_, XCB_ATOM_ATOM, 32, 1,
-                      &backend.deleteWindow_);
+                      platform.protocols_, XCB_ATOM_ATOM, 32, 1,
+                      &platform.deleteWindow_);
   struct {
     xcb_input_event_mask_t head;
     std::uint32_t mask;
@@ -97,8 +97,8 @@ X11Output::X11Output(X11Backend &backend, int number, int width, int height)
               XCB_INPUT_XI_EVENT_MASK_MOTION | XCB_INPUT_XI_EVENT_MASK_ENTER |
               XCB_INPUT_XI_EVENT_MASK_LEAVE};
   xcb_input_xi_select_events(connection_, window_, 1, &input.head);
-  target_ = std::make_unique<xproto::PresentTarget>(connection_, backend.loop_,
-                                                    window_, backend.depth_);
+  target_ = std::make_unique<xproto::PresentTarget>(connection_, platform.loop_,
+                                                    window_, platform.depth_);
   completed_ = target_->completed.connect(
       [this](const xproto::PresentTarget::Completion &c) {
         Presentation p;
@@ -115,9 +115,9 @@ X11Output::X11Output(X11Backend &backend, int number, int width, int height)
 
 X11Output::~X11Output() {
   destroying.emit();
-  if (backend_.pointerOutput_ == this) {
-    backend_.pointerOutput_ = nullptr;
-    backend_.input.pointerFocus.emit(nullptr);
+  if (platform_.pointerOutput_ == this) {
+    platform_.pointerOutput_ = nullptr;
+    platform_.input.pointerFocus.emit(nullptr);
   }
   target_.reset();
   xcb_destroy_window(connection_, window_);
@@ -158,9 +158,9 @@ void X11Output::configured(int width, int height) {
   needsConfiguration.emit();
 }
 
-X11Backend::X11Backend(EventLoop &loop) : loop_(loop) {}
+X11Platform::X11Platform(EventLoop &loop) : loop_(loop) {}
 
-X11Backend::~X11Backend() {
+X11Platform::~X11Platform() {
   outputs_.clear();
   source_.reset();
   if (xkb_)
@@ -169,24 +169,24 @@ X11Backend::~X11Backend() {
     xcb_disconnect(connection_);
 }
 
-std::unique_ptr<X11Backend> X11Backend::create(EventLoop &loop,
-                                               const std::string &display) {
-  std::unique_ptr<X11Backend> self(new X11Backend(loop));
+std::unique_ptr<X11Platform> X11Platform::create(EventLoop &loop,
+                                                 const std::string &display) {
+  std::unique_ptr<X11Platform> self(new X11Platform(loop));
   if (!self->init(
           xcb_connect(display.empty() ? nullptr : display.c_str(), nullptr)))
     return nullptr;
   return self;
 }
 
-std::unique_ptr<X11Backend> X11Backend::create(EventLoop &loop,
-                                               UniqueFd socket) {
-  std::unique_ptr<X11Backend> self(new X11Backend(loop));
+std::unique_ptr<X11Platform> X11Platform::create(EventLoop &loop,
+                                                 UniqueFd socket) {
+  std::unique_ptr<X11Platform> self(new X11Platform(loop));
   if (!self->init(xcb_connect_to_fd(socket.release(), nullptr)))
     return nullptr;
   return self;
 }
 
-bool X11Backend::init(xcb_connection_t *connection) {
+bool X11Platform::init(xcb_connection_t *connection) {
   connection_ = connection;
   if (xcb_connection_has_error(connection_)) {
     logWarning("cannot connect to the host X server");
@@ -275,7 +275,7 @@ bool X11Backend::init(xcb_connection_t *connection) {
   return true;
 }
 
-void X11Backend::sendKeymap() {
+void X11Platform::sendKeymap() {
   xkb_keymap *keymap = xkb_x11_keymap_new_from_device(
       xkb_, connection_, keyboard_, XKB_KEYMAP_COMPILE_NO_FLAGS);
   xkb_state *state =
@@ -297,14 +297,14 @@ void X11Backend::sendKeymap() {
   xkb_keymap_unref(keymap);
 }
 
-X11Output *X11Backend::outputOf(std::uint32_t window) const {
+X11Output *X11Platform::outputOf(std::uint32_t window) const {
   for (const auto &output : outputs_)
     if (output->window() == window)
       return output.get();
   return nullptr;
 }
 
-void X11Backend::handle(const void *raw) {
+void X11Platform::handle(const void *raw) {
   const auto *event = static_cast<const xcb_generic_event_t *>(raw);
   const std::uint8_t type = event->response_type & 0x7f;
   if (type == xkbEvent_) {
@@ -421,7 +421,7 @@ void X11Backend::handle(const void *raw) {
   }
 }
 
-bool X11Backend::start() {
+bool X11Platform::start() {
   started_ = true;
   sendKeymap();
   for (auto &output : outputs_)
@@ -429,7 +429,7 @@ bool X11Backend::start() {
   return true;
 }
 
-wayland::Output &X11Backend::addOutput(int width, int height) {
+wayland::Output &X11Platform::addOutput(int width, int height) {
   outputs_.push_back(
       std::make_unique<X11Output>(*this, next_++, width, height));
   X11Output &output = *outputs_.back();

@@ -1,4 +1,4 @@
-#include "krakenwx/wayland/backend/headless/Headless.hpp"
+#include "krakenwx/wayland/platform/headless/Headless.hpp"
 
 #include <string>
 
@@ -118,26 +118,26 @@ private:
   bool frameRequested_ = false;
 };
 
-Backend::Backend(EventLoop &loop, std::unique_ptr<gfx::Device> device)
+Platform::Platform(EventLoop &loop, std::unique_ptr<gfx::Device> device)
     : loop_(loop), device_(std::move(device)) {}
 
-std::unique_ptr<Backend> Backend::create(EventLoop &loop) {
+std::unique_ptr<Platform> Platform::create(EventLoop &loop) {
   auto device = gfx::Device::openRenderNode();
   if (!device)
     return nullptr;
-  return std::unique_ptr<Backend>(new Backend(loop, std::move(device)));
+  return std::unique_ptr<Platform>(new Platform(loop, std::move(device)));
 }
 
-Backend::~Backend() { outputs_.clear(); }
+Platform::~Platform() { outputs_.clear(); }
 
-bool Backend::start() {
+bool Platform::start() {
   started_ = true;
   for (auto &output : outputs_)
     newOutput.emit(*output);
   return true;
 }
 
-wayland::Output &Backend::addOutput(const Mode &mode, gfx::FormatSet formats) {
+wayland::Output &Platform::addOutput(const Mode &mode, gfx::FormatSet formats) {
   outputs_.push_back(
       std::make_unique<Output>(loop_, next_++, mode, std::move(formats)));
   if (started_)

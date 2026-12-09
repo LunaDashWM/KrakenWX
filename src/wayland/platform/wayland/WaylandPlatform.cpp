@@ -1,4 +1,4 @@
-#include "krakenwx/wayland/backend/wayland/WaylandBackend.hpp"
+#include "krakenwx/wayland/platform/wayland/WaylandPlatform.hpp"
 
 #include "krakenwx/core/Log.hpp"
 #include "krakenwx/gfx/Device.hpp"
@@ -29,7 +29,7 @@ anim::Time timeOf(std::uint64_t sec, std::uint32_t nsec) {
 
 // The host connection and its globals.
 struct WaylandHost {
-  explicit WaylandHost(WaylandBackend &backend) : backend(backend) {}
+  explicit WaylandHost(WaylandPlatform &platform) : platform(platform) {}
   ~WaylandHost() {
     if (keyboard)
       wl_keyboard_release(keyboard);
@@ -55,7 +55,7 @@ struct WaylandHost {
 
   WaylandOutput *outputOf(wl_surface *surface) const;
 
-  WaylandBackend &backend;
+  WaylandPlatform &platform;
   wl_display *display = nullptr;
   wl_registry *registry = nullptr;
   wl_compositor *compositor = nullptr;
@@ -79,7 +79,7 @@ struct WaylandHost {
 // A window of the host.
 class WaylandOutput final : public wayland::Output {
 public:
-  WaylandOutput(WaylandBackend &backend, int number, int width, int height);
+  WaylandOutput(WaylandPlatform &platform, int number, int width, int height);
   ~WaylandOutput() override;
 
   bool test(const OutputState &state) override;
@@ -111,7 +111,7 @@ private:
   static const wp_presentation_feedback_listener kFeedback;
   static const wl_buffer_listener kBuffer;
 
-  WaylandBackend &backend_;
+  WaylandPlatform &platform_;
   WaylandHost &host_;
   wl_surface *surface_;
   xdg_surface *xdgSurface_;
@@ -133,7 +133,7 @@ private:
 };
 
 WaylandOutput *WaylandHost::outputOf(wl_surface *surface) const {
-  for (const auto &output : backend.outputs_)
+  for (const auto &output : platform.outputs_)
     if (output->surface() == surface)
       return output.get();
   return nullptr;
@@ -171,7 +171,7 @@ const xdg_toplevel_listener WaylandOutput::kToplevel = {
     .close =
         [](void *data, xdg_toplevel *) {
           auto *self = static_cast<WaylandOutput *>(data);
-          std::erase_if(self->backend_.outputs_,
+          std::erase_if(self->platform_.outputs_,
                         [self](const auto &o) { return o.get() == self; });
         },
     .configure_bounds = [](void *, xdg_toplevel *, std::int32_t,
@@ -232,9 +232,9 @@ const wl_buffer_listener WaylandOutput::kBuffer = {
                   wl_buffer *) { static_cast<Imported *>(data)->held.reset(); },
 };
 
-WaylandOutput::WaylandOutput(WaylandBackend &backend, int number, int width,
+WaylandOutput::WaylandOutput(WaylandPlatform &platform, int number, int width,
                              int height)
-    : backend_(backend), host_(*backend.host_),
+    : platform_(platform), host_(*platform.host_),
       surface_(wl_compositor_create_surface(host_.compositor)),
       xdgSurface_(xdg_wm_base_get_xdg_surface(host_.wmBase, surface_)),
       toplevel_(xdg_surface_get_toplevel(xdgSurface_)) {
@@ -264,7 +264,7 @@ WaylandOutput::~WaylandOutput() {
   destroying.emit();
   if (host_.pointerOutput == this) {
     host_.pointerOutput = nullptr;
-    backend_.input.pointerFocus.emit(nullptr);
+    platform_.input.pointerFocus.emit(nullptr);
   }
   for (auto &[buffer, imported] : imported_)
     wl_buffer_destroy(imported->buffer);
@@ -341,16 +341,16 @@ bool WaylandOutput::commit(const OutputState &state) {
   }
   auto pending = std::make_shared<OutputState>();
   pending->setBuffer(state.buffer(), state.damage());
-  fenceSource_ = backend_.loop_.watch(fence_.get(), EventLoop::Readable,
-                                      [this, pending](std::uint32_t) {
-                                        // Copies first: resetting the source
-                                        // destroys this handler.
-                                        auto state = pending;
-                                        WaylandOutput *self = this;
-                                        self->fenceSource_.reset();
-                                        self->fence_.reset();
-                                        self->submit(*state);
-                                      });
+  fenceSource_ = platform_.loop_.watch(fence_.get(), EventLoop::Readable,
+                                       [this, pending](std::uint32_t) {
+                                         // Copies first: resetting the source
+                                         // destroys this handler.
+                                         auto state = pending;
+                                         WaylandOutput *self = this;
+                                         self->fenceSource_.reset();
+                                         self->fence_.reset();
+                                         self->submit(*state);
+                                       });
   return true;
 }
 
@@ -439,7 +439,7 @@ const wl_keyboard_listener kKeyboard = {
           if (map == MAP_FAILED)
             return;
           const auto *text = static_cast<const char *>(map);
-          host(data).backend.input.keymap.emit(
+          host(data).platform.input.keymap.emit(
               std::string_view(text, strnlen(text, size)));
           munmap(map, size);
         },
@@ -449,14 +449,14 @@ const wl_keyboard_listener kKeyboard = {
     .key =
         [](void *data, wl_keyboard *, std::uint32_t, std::uint32_t time,
            std::uint32_t key, std::uint32_t state) {
-          host(data).backend.input.key.emit(
+          host(data).platform.input.key.emit(
               time, key, state == WL_KEYBOARD_KEY_STATE_PRESSED);
         },
     .modifiers =
         [](void *data, wl_keyboard *, std::uint32_t, std::uint32_t depressed,
            std::uint32_t latched, std::uint32_t locked, std::uint32_t group) {
-          host(data).backend.input.modifiers.emit(depressed, latched, locked,
-                                                  group);
+          host(data).platform.input.modifiers.emit(depressed, latched, locked,
+                                                   group);
         },
     .repeat_info = [](void *, wl_keyboard *, std::int32_t, std::int32_t) {},
 };
@@ -471,28 +471,28 @@ const wl_pointer_listener kPointer = {
           if (!h.pointerOutput)
             return;
           h.pointerOutput->pointerEntered();
-          h.backend.input.pointerFocus.emit(h.pointerOutput);
-          h.backend.input.pointerMotion.emit(0, wl_fixed_to_double(x),
-                                             wl_fixed_to_double(y));
+          h.platform.input.pointerFocus.emit(h.pointerOutput);
+          h.platform.input.pointerMotion.emit(0, wl_fixed_to_double(x),
+                                              wl_fixed_to_double(y));
         },
     .leave =
         [](void *data, wl_pointer *, std::uint32_t, wl_surface *) {
           WaylandHost &h = host(data);
           if (std::exchange(h.pointerOutput, nullptr))
-            h.backend.input.pointerFocus.emit(nullptr);
+            h.platform.input.pointerFocus.emit(nullptr);
         },
     .motion =
         [](void *data, wl_pointer *, std::uint32_t time, wl_fixed_t x,
            wl_fixed_t y) {
           if (host(data).pointerOutput)
-            host(data).backend.input.pointerMotion.emit(
+            host(data).platform.input.pointerMotion.emit(
                 time, wl_fixed_to_double(x), wl_fixed_to_double(y));
         },
     .button =
         [](void *data, wl_pointer *, std::uint32_t, std::uint32_t time,
            std::uint32_t button, std::uint32_t state) {
           if (host(data).pointerOutput)
-            host(data).backend.input.pointerButton.emit(
+            host(data).platform.input.pointerButton.emit(
                 time, button, state == WL_POINTER_BUTTON_STATE_PRESSED);
         },
     .axis =
@@ -501,14 +501,14 @@ const wl_pointer_listener kPointer = {
           WaylandHost &h = host(data);
           const bool vertical = axis == WL_POINTER_AXIS_VERTICAL_SCROLL;
           if (h.pointerOutput)
-            h.backend.input.pointerScroll.emit(
+            h.platform.input.pointerScroll.emit(
                 time, vertical, wl_fixed_to_double(value),
                 std::exchange(h.value120[vertical], 0));
         },
     .frame =
         [](void *data, wl_pointer *) {
           if (host(data).pointerOutput)
-            host(data).backend.input.pointerFrame.emit();
+            host(data).platform.input.pointerFrame.emit();
         },
     .axis_source = [](void *, wl_pointer *, std::uint32_t) {},
     .axis_stop = [](void *, wl_pointer *, std::uint32_t, std::uint32_t) {},
@@ -540,7 +540,7 @@ const wl_seat_listener kSeat = {
           } else if (!(caps & WL_SEAT_CAPABILITY_POINTER) && h.pointer) {
             wl_pointer_release(std::exchange(h.pointer, nullptr));
             if (std::exchange(h.pointerOutput, nullptr))
-              h.backend.input.pointerFocus.emit(nullptr);
+              h.platform.input.pointerFocus.emit(nullptr);
           }
         },
     .name = [](void *, wl_seat *, const char *) {},
@@ -654,22 +654,22 @@ const wl_registry_listener kRegistry = {
 
 } // namespace
 
-WaylandBackend::WaylandBackend(EventLoop &loop) : loop_(loop) {}
+WaylandPlatform::WaylandPlatform(EventLoop &loop) : loop_(loop) {}
 
-WaylandBackend::~WaylandBackend() {
+WaylandPlatform::~WaylandPlatform() {
   outputs_.clear();
   source_.reset();
 }
 
-std::unique_ptr<WaylandBackend>
-WaylandBackend::create(EventLoop &loop, const std::string &display) {
-  std::unique_ptr<WaylandBackend> self(new WaylandBackend(loop));
+std::unique_ptr<WaylandPlatform>
+WaylandPlatform::create(EventLoop &loop, const std::string &display) {
+  std::unique_ptr<WaylandPlatform> self(new WaylandPlatform(loop));
   if (!self->connect(display))
     return nullptr;
   return self;
 }
 
-bool WaylandBackend::connect(const std::string &name) {
+bool WaylandPlatform::connect(const std::string &name) {
   host_ = std::make_unique<WaylandHost>(*this);
   WaylandHost &h = *host_;
   h.display = wl_display_connect(name.empty() ? nullptr : name.c_str());
@@ -704,14 +704,14 @@ bool WaylandBackend::connect(const std::string &name) {
   return true;
 }
 
-bool WaylandBackend::start() {
+bool WaylandPlatform::start() {
   started_ = true;
   for (auto &output : outputs_)
     newOutput.emit(*output);
   return true;
 }
 
-wayland::Output &WaylandBackend::addOutput(int width, int height) {
+wayland::Output &WaylandPlatform::addOutput(int width, int height) {
   outputs_.push_back(
       std::make_unique<WaylandOutput>(*this, next_++, width, height));
   WaylandOutput &output = *outputs_.back();

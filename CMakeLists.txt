@@ -129,7 +129,7 @@ endif()
 
 if(KRAKENWX_WAYLAND)
     pkg_check_modules(KRAKENWX_WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)
-    # The nested backends and XWayland's window manager are clients of X or
+    # The nested platforms and XWayland's window manager are clients of X or
     # Wayland servers.
     pkg_check_modules(KRAKENWX_CLIENTS REQUIRED IMPORTED_TARGET wayland-client
         xcb xcb-composite xcb-dri3 xcb-present xcb-render xcb-xfixes xcb-xinput
@@ -161,11 +161,11 @@ if(KRAKENWX_WAYLAND)
         target_include_directories(${target} PUBLIC "${KRAKENWX_PROTOCOLS_OUT}")
     endfunction()
     add_library(krakenwx-wayland
-        src/wayland/backend/drm/Drm.cpp
-        src/wayland/backend/drm/Kms.cpp
-        src/wayland/backend/headless/Headless.cpp
-        src/wayland/backend/wayland/WaylandBackend.cpp
-        src/wayland/backend/x11/X11Backend.cpp
+        src/wayland/platform/drm/Drm.cpp
+        src/wayland/platform/drm/Kms.cpp
+        src/wayland/platform/headless/Headless.cpp
+        src/wayland/platform/wayland/WaylandPlatform.cpp
+        src/wayland/platform/x11/X11Platform.cpp
         src/wayland/output/Output.cpp
         src/wayland/output/SceneOutput.cpp
         src/wayland/input/Input.cpp

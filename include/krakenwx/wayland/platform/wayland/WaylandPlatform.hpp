@@ -1,8 +1,8 @@
 #pragma once
 
 #include "krakenwx/core/EventLoop.hpp"
-#include "krakenwx/wayland/backend/Backend.hpp"
-#include "krakenwx/wayland/backend/NestedInput.hpp"
+#include "krakenwx/wayland/platform/NestedInput.hpp"
+#include "krakenwx/wayland/platform/Platform.hpp"
 
 #include <memory>
 #include <string>
@@ -18,12 +18,12 @@ struct WaylandHost;
 // Outputs as windows of a host Wayland compositor (development, testing):
 // frames go over linux-dmabuf, timing from presentation-time, input from the
 // host's seat.
-class WaylandBackend final : public wayland::Backend {
+class WaylandPlatform final : public wayland::Platform {
 public:
   // Connects to `display` (WAYLAND_DISPLAY when empty).
-  static std::unique_ptr<WaylandBackend>
+  static std::unique_ptr<WaylandPlatform>
   create(EventLoop &loop, const std::string &display = {});
-  ~WaylandBackend() override;
+  ~WaylandPlatform() override;
 
   bool start() override;
   gfx::Device &device() override { return *device_; }
@@ -36,7 +36,7 @@ public:
 private:
   friend WaylandOutput;
   friend WaylandHost;
-  explicit WaylandBackend(EventLoop &loop);
+  explicit WaylandPlatform(EventLoop &loop);
   bool connect(const std::string &display);
 
   EventLoop &loop_;

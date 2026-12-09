@@ -1,7 +1,7 @@
 // Read-only: enumerates KMS without DRM master, never commits.
 #include "Check.hpp"
 
-#include "krakenwx/wayland/backend/drm/Drm.hpp"
+#include "krakenwx/wayland/platform/drm/Drm.hpp"
 
 #include <drm_fourcc.h>
 #include <xf86drm.h>
@@ -25,14 +25,14 @@ int main() {
     // With no master around, the first opener becomes it: give it back.
     if (drmIsMaster(fd.get()))
       drmDropMaster(fd.get());
-    auto backend = drm::Backend::create(*loop, std::move(fd));
-    if (!backend)
+    auto platform = drm::Platform::create(*loop, std::move(fd));
+    if (!platform)
       continue;
-    KWX_CHECK(!drmIsMaster(backend->fd()));
+    KWX_CHECK(!drmIsMaster(platform->fd()));
     int announced = 0;
-    auto added = backend->newOutput.connect([&](Output &) { ++announced; });
-    KWX_CHECK(backend->start());
-    const auto outputs = backend->outputs();
+    auto added = platform->newOutput.connect([&](Output &) { ++announced; });
+    KWX_CHECK(platform->start());
+    const auto outputs = platform->outputs();
     KWX_CHECK(announced == static_cast<int>(outputs.size()));
     for (Output *output : outputs) {
       ++probed;

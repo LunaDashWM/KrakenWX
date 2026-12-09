@@ -24,7 +24,7 @@ struct LeaseConnector {
                          const LeaseConnector &) = default;
 };
 
-// Where leases come from: the DRM backend of a GPU.
+// Where leases come from: the DRM platform of a GPU.
 class DrmLeaseProvider {
 public:
   struct Lease {

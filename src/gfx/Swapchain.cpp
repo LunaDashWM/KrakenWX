@@ -14,8 +14,8 @@ Swapchain::Image Swapchain::acquire() {
     if (slot.buffer && slot.buffer->locked())
       continue;
     // Prefer the most recently used free buffer: its age is smallest.
-    if (!chosen || (slot.buffer && (!chosen->buffer ||
-                                    slot.acquired > chosen->acquired)))
+    if (!chosen ||
+        (slot.buffer && (!chosen->buffer || slot.acquired > chosen->acquired)))
       chosen = &slot;
   }
   if (!chosen)
@@ -28,9 +28,8 @@ Swapchain::Image Swapchain::acquire() {
     chosen->acquired = 0;
   }
   ++sequence_;
-  const int age = chosen->acquired
-                      ? static_cast<int>(sequence_ - chosen->acquired)
-                      : 0;
+  const int age =
+      chosen->acquired ? static_cast<int>(sequence_ - chosen->acquired) : 0;
   chosen->acquired = sequence_;
   return {BufferLock(chosen->buffer), age};
 }

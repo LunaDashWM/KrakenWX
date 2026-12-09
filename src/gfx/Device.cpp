@@ -50,7 +50,7 @@ std::unique_ptr<Device> Device::create(UniqueFd fd) {
   if (!gbm)
     return nullptr;
   std::unique_ptr<Device> device(new Device(std::move(fd), gbm));
-  struct stat info {};
+  struct stat info{};
   if (fstat(device->fd(), &info) == 0)
     device->id_ = info.st_rdev;
   if (char *node = drmGetRenderDeviceNameFromFd(device->fd())) {
@@ -93,9 +93,10 @@ std::unique_ptr<Device> Device::openRenderNode(dev_t device) {
 
 Device::~Device() { gbm_device_destroy(gbm_); }
 
-std::shared_ptr<Buffer> Device::allocate(int width, int height, std::uint32_t format,
-                               std::span<const std::uint64_t> modifiers,
-                               std::uint32_t usage) {
+std::shared_ptr<Buffer>
+Device::allocate(int width, int height, std::uint32_t format,
+                 std::span<const std::uint64_t> modifiers,
+                 std::uint32_t usage) {
   std::uint32_t flags = 0;
   if (usage & Render)
     flags |= GBM_BO_USE_RENDERING;
@@ -105,12 +106,11 @@ std::shared_ptr<Buffer> Device::allocate(int width, int height, std::uint32_t fo
     flags |= GBM_BO_USE_LINEAR;
   const auto w = static_cast<std::uint32_t>(width);
   const auto h = static_cast<std::uint32_t>(height);
-  gbm_bo *bo =
-      modifiers.empty() || (usage & Linear)
-          ? gbm_bo_create(gbm_, w, h, format, flags)
-          : gbm_bo_create_with_modifiers2(
-                gbm_, w, h, format, modifiers.data(),
-                static_cast<unsigned>(modifiers.size()), flags);
+  gbm_bo *bo = modifiers.empty() || (usage & Linear)
+                   ? gbm_bo_create(gbm_, w, h, format, flags)
+                   : gbm_bo_create_with_modifiers2(
+                         gbm_, w, h, format, modifiers.data(),
+                         static_cast<unsigned>(modifiers.size()), flags);
   if (!bo)
     return nullptr;
   return GbmBuffer::wrap(bo);

@@ -59,7 +59,8 @@ public:
   constexpr void setX(double x) noexcept { x_ = x; }
   constexpr void setY(double y) noexcept { y_ = y; }
   Point toPoint() const noexcept {
-    return {static_cast<int>(std::lround(x_)), static_cast<int>(std::lround(y_))};
+    return {static_cast<int>(std::lround(x_)),
+            static_cast<int>(std::lround(y_))};
   }
   friend constexpr PointF operator+(PointF a, PointF b) noexcept {
     return {a.x_ + b.x_, a.y_ + b.y_};
@@ -90,8 +91,12 @@ public:
   constexpr void setWidth(int width) noexcept { width_ = width; }
   constexpr void setHeight(int height) noexcept { height_ = height; }
   constexpr bool isNull() const noexcept { return width_ == 0 && height_ == 0; }
-  constexpr bool isEmpty() const noexcept { return width_ <= 0 || height_ <= 0; }
-  constexpr bool isValid() const noexcept { return width_ >= 0 && height_ >= 0; }
+  constexpr bool isEmpty() const noexcept {
+    return width_ <= 0 || height_ <= 0;
+  }
+  constexpr bool isValid() const noexcept {
+    return width_ >= 0 && height_ >= 0;
+  }
   constexpr Size boundedTo(Size other) const noexcept {
     return {std::min(width_, other.width_), std::min(height_, other.height_)};
   }
@@ -102,12 +107,13 @@ public:
   constexpr Size scaledToFit(Size bounds) const noexcept {
     if (width_ == 0 || height_ == 0)
       return bounds;
-    const auto scaledWidth = static_cast<std::int64_t>(bounds.height_) *
-                             width_ / height_;
+    const auto scaledWidth =
+        static_cast<std::int64_t>(bounds.height_) * width_ / height_;
     if (scaledWidth <= bounds.width_)
       return {static_cast<int>(scaledWidth), bounds.height_};
-    return {bounds.width_, static_cast<int>(static_cast<std::int64_t>(
-                               bounds.width_) * height_ / width_)};
+    return {bounds.width_,
+            static_cast<int>(static_cast<std::int64_t>(bounds.width_) *
+                             height_ / width_)};
   }
   friend constexpr bool operator==(Size a, Size b) noexcept {
     return a.width_ == b.width_ && a.height_ == b.height_;
@@ -147,7 +153,9 @@ public:
   }
 
   constexpr bool isNull() const noexcept { return width_ == 0 && height_ == 0; }
-  constexpr bool isEmpty() const noexcept { return width_ <= 0 || height_ <= 0; }
+  constexpr bool isEmpty() const noexcept {
+    return width_ <= 0 || height_ <= 0;
+  }
   constexpr bool isValid() const noexcept { return width_ > 0 && height_ > 0; }
 
   constexpr void setX(int x) noexcept { setLeft(x); }

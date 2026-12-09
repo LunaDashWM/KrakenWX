@@ -29,8 +29,7 @@ bool SyncTimeline::signal(std::uint64_t point) {
 
 bool SyncTimeline::signalled(std::uint64_t point) const {
   auto handle = handle_;
-  return drmSyncobjTimelineWait(drmFd_, &handle, &point, 1, 0, 0, nullptr) ==
-         0;
+  return drmSyncobjTimelineWait(drmFd_, &handle, &point, 1, 0, 0, nullptr) == 0;
 }
 
 UniqueFd SyncTimeline::exportSyncFile(std::uint64_t point) const {

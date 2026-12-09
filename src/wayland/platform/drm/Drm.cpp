@@ -1,4 +1,4 @@
-#include "krakenwx/wayland/backend/drm/Drm.hpp"
+#include "krakenwx/wayland/platform/drm/Drm.hpp"
 
 #include "Kms.hpp"
 
@@ -740,42 +740,42 @@ private:
 };
 
 namespace {
-thread_local Backend *dispatching = nullptr;
+thread_local Platform *dispatching = nullptr;
 } // namespace
 
-Backend::Backend(EventLoop &loop, Session *session,
-                 std::unique_ptr<SessionDevice> card, UniqueFd fd)
+Platform::Platform(EventLoop &loop, Session *session,
+                   std::unique_ptr<SessionDevice> card, UniqueFd fd)
     : loop_(loop), session_(session), card_(std::move(card)),
       ownFd_(std::move(fd)) {}
 
-std::unique_ptr<Backend> Backend::create(EventLoop &loop, Session &session) {
+std::unique_ptr<Platform> Platform::create(EventLoop &loop, Session &session) {
   for (const std::string &path : session.gpus()) {
     auto card = session.open(path);
     if (!card)
       continue;
-    std::unique_ptr<Backend> backend(
-        new Backend(loop, &session, std::move(card), {}));
-    if (backend->init())
-      return backend;
+    std::unique_ptr<Platform> platform(
+        new Platform(loop, &session, std::move(card), {}));
+    if (platform->init())
+      return platform;
   }
   logCritical("drm: no usable GPU on %s", session.seat().c_str());
   return nullptr;
 }
 
-std::unique_ptr<Backend> Backend::create(EventLoop &loop, UniqueFd fd) {
-  std::unique_ptr<Backend> backend(
-      new Backend(loop, nullptr, nullptr, std::move(fd)));
-  return backend->init() ? std::move(backend) : nullptr;
+std::unique_ptr<Platform> Platform::create(EventLoop &loop, UniqueFd fd) {
+  std::unique_ptr<Platform> platform(
+      new Platform(loop, nullptr, nullptr, std::move(fd)));
+  return platform->init() ? std::move(platform) : nullptr;
 }
 
-Backend::~Backend() {
+Platform::~Platform() {
   source_.reset();
   outputs_.clear();
 }
 
-int Backend::fd() const { return card_ ? card_->fd() : ownFd_.get(); }
+int Platform::fd() const { return card_ ? card_->fd() : ownFd_.get(); }
 
-bool Backend::init() {
+bool Platform::init() {
   kms_ = std::make_unique<Kms>(fd());
   if (kms_->crtcs().empty())
     return false;
@@ -795,8 +795,8 @@ bool Backend::init() {
     context.page_flip_handler2 = [](int, unsigned sequence, unsigned seconds,
                                     unsigned microseconds, unsigned crtc,
                                     void *data) {
-      auto *backend = static_cast<Backend *>(data);
-      for (auto &output : backend->outputs_)
+      auto *platform = static_cast<Platform *>(data);
+      for (auto &output : platform->outputs_)
         if (output->crtc() && output->crtc()->id == crtc) {
           output->flipped(sequence, monotonic(seconds, microseconds));
           return;
@@ -826,21 +826,21 @@ bool Backend::init() {
   return true;
 }
 
-bool Backend::start() {
+bool Platform::start() {
   started_ = true;
   for (auto &output : outputs_)
     newOutput.emit(*output);
   return true;
 }
 
-std::vector<wayland::Output *> Backend::outputs() const {
+std::vector<wayland::Output *> Platform::outputs() const {
   std::vector<wayland::Output *> outputs;
   for (const auto &output : outputs_)
     outputs.push_back(output.get());
   return outputs;
 }
 
-void Backend::scan() {
+void Platform::scan() {
   drmModeRes *resources = drmModeGetResources(fd());
   if (!resources)
     return;
@@ -891,7 +891,7 @@ void Backend::scan() {
 }
 
 // The KMS objects a lease holds; their owner is this.
-struct Backend::Leased {
+struct Platform::Leased {
   std::uint32_t lessee = 0;
   std::vector<void **> owners;
   ~Leased() {
@@ -900,7 +900,7 @@ struct Backend::Leased {
   }
 };
 
-UniqueFd Backend::readOnlyFd() {
+UniqueFd Platform::readOnlyFd() {
   char *name = drmGetDeviceNameFromFd2(fd());
   if (!name)
     return {};
@@ -912,7 +912,7 @@ UniqueFd Backend::readOnlyFd() {
 }
 
 std::optional<DrmLeaseProvider::Lease>
-Backend::createLease(const std::vector<std::uint32_t> &connectors) {
+Platform::createLease(const std::vector<std::uint32_t> &connectors) {
   auto leased = std::make_unique<Leased>();
   std::vector<std::uint32_t> objects;
   for (const std::uint32_t connector : connectors) {
@@ -945,7 +945,7 @@ Backend::createLease(const std::vector<std::uint32_t> &connectors) {
   return Lease{UniqueFd(lease), lessee};
 }
 
-void Backend::revokeLease(std::uint32_t lessee) {
+void Platform::revokeLease(std::uint32_t lessee) {
   const auto it = std::ranges::find_if(
       leases_, [&](const auto &l) { return l->lessee == lessee; });
   if (it == leases_.end())
@@ -954,7 +954,7 @@ void Backend::revokeLease(std::uint32_t lessee) {
   leases_.erase(it);
 }
 
-void Backend::activeChanged(bool active) {
+void Platform::activeChanged(bool active) {
   if (!active)
     return;
   for (auto &output : outputs_)

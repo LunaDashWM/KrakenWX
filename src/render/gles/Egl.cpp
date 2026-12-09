@@ -71,23 +71,40 @@ template <typename Proc> bool load(Proc &proc, const char *name) {
 
 const char *eglErrorName(EGLint error) {
   switch (error) {
-  case EGL_SUCCESS: return "EGL_SUCCESS";
-  case EGL_NOT_INITIALIZED: return "EGL_NOT_INITIALIZED";
-  case EGL_BAD_ACCESS: return "EGL_BAD_ACCESS";
-  case EGL_BAD_ALLOC: return "EGL_BAD_ALLOC";
-  case EGL_BAD_ATTRIBUTE: return "EGL_BAD_ATTRIBUTE";
-  case EGL_BAD_CONTEXT: return "EGL_BAD_CONTEXT";
-  case EGL_BAD_CONFIG: return "EGL_BAD_CONFIG";
-  case EGL_BAD_CURRENT_SURFACE: return "EGL_BAD_CURRENT_SURFACE";
-  case EGL_BAD_DISPLAY: return "EGL_BAD_DISPLAY";
-  case EGL_BAD_DEVICE_EXT: return "EGL_BAD_DEVICE_EXT";
-  case EGL_BAD_SURFACE: return "EGL_BAD_SURFACE";
-  case EGL_BAD_MATCH: return "EGL_BAD_MATCH";
-  case EGL_BAD_PARAMETER: return "EGL_BAD_PARAMETER";
-  case EGL_BAD_NATIVE_PIXMAP: return "EGL_BAD_NATIVE_PIXMAP";
-  case EGL_BAD_NATIVE_WINDOW: return "EGL_BAD_NATIVE_WINDOW";
-  case EGL_CONTEXT_LOST: return "EGL_CONTEXT_LOST";
-  default: return "unknown EGL error";
+  case EGL_SUCCESS:
+    return "EGL_SUCCESS";
+  case EGL_NOT_INITIALIZED:
+    return "EGL_NOT_INITIALIZED";
+  case EGL_BAD_ACCESS:
+    return "EGL_BAD_ACCESS";
+  case EGL_BAD_ALLOC:
+    return "EGL_BAD_ALLOC";
+  case EGL_BAD_ATTRIBUTE:
+    return "EGL_BAD_ATTRIBUTE";
+  case EGL_BAD_CONTEXT:
+    return "EGL_BAD_CONTEXT";
+  case EGL_BAD_CONFIG:
+    return "EGL_BAD_CONFIG";
+  case EGL_BAD_CURRENT_SURFACE:
+    return "EGL_BAD_CURRENT_SURFACE";
+  case EGL_BAD_DISPLAY:
+    return "EGL_BAD_DISPLAY";
+  case EGL_BAD_DEVICE_EXT:
+    return "EGL_BAD_DEVICE_EXT";
+  case EGL_BAD_SURFACE:
+    return "EGL_BAD_SURFACE";
+  case EGL_BAD_MATCH:
+    return "EGL_BAD_MATCH";
+  case EGL_BAD_PARAMETER:
+    return "EGL_BAD_PARAMETER";
+  case EGL_BAD_NATIVE_PIXMAP:
+    return "EGL_BAD_NATIVE_PIXMAP";
+  case EGL_BAD_NATIVE_WINDOW:
+    return "EGL_BAD_NATIVE_WINDOW";
+  case EGL_CONTEXT_LOST:
+    return "EGL_CONTEXT_LOST";
+  default:
+    return "unknown EGL error";
   }
 }
 
@@ -128,10 +145,14 @@ bool Egl::initialize(gfx::Device &device) {
 
   if (hasExtension(client, "EGL_KHR_debug") &&
       load(procs_->debugMessageControl, "eglDebugMessageControlKHR")) {
-    const EGLAttrib levels[] = {EGL_DEBUG_MSG_CRITICAL_KHR, EGL_TRUE,
-                                EGL_DEBUG_MSG_ERROR_KHR,    EGL_TRUE,
-                                EGL_DEBUG_MSG_WARN_KHR,     EGL_TRUE,
-                                EGL_DEBUG_MSG_INFO_KHR,     EGL_FALSE,
+    const EGLAttrib levels[] = {EGL_DEBUG_MSG_CRITICAL_KHR,
+                                EGL_TRUE,
+                                EGL_DEBUG_MSG_ERROR_KHR,
+                                EGL_TRUE,
+                                EGL_DEBUG_MSG_WARN_KHR,
+                                EGL_TRUE,
+                                EGL_DEBUG_MSG_INFO_KHR,
+                                EGL_FALSE,
                                 EGL_NONE};
     procs_->debugMessageControl(eglDebug, levels);
   }
@@ -229,7 +250,7 @@ bool Egl::chooseDisplay(gfx::Device &device, const char *client) {
           continue;
         const char *path =
             procs_->queryDeviceString(candidate, EGL_DRM_DEVICE_FILE_EXT);
-        struct stat info {};
+        struct stat info{};
         drmDevicePtr theirs = nullptr;
         if (!path || stat(path, &info) != 0 ||
             drmGetDeviceFromDevId(info.st_rdev, 0, &theirs) != 0)
@@ -397,10 +418,14 @@ EGLImageKHR Egl::createImage(const gfx::Dmabuf &dmabuf) const {
   const bool explicitModifier = dmabuf.modifier != DRM_FORMAT_MOD_INVALID;
   if (explicitModifier && !importModifiers_)
     return EGL_NO_IMAGE_KHR;
-  std::vector<EGLint> attributes{
-      EGL_WIDTH,  dmabuf.width, EGL_HEIGHT, dmabuf.height,
-      EGL_LINUX_DRM_FOURCC_EXT, static_cast<EGLint>(dmabuf.format),
-      EGL_IMAGE_PRESERVED_KHR, EGL_TRUE};
+  std::vector<EGLint> attributes{EGL_WIDTH,
+                                 dmabuf.width,
+                                 EGL_HEIGHT,
+                                 dmabuf.height,
+                                 EGL_LINUX_DRM_FOURCC_EXT,
+                                 static_cast<EGLint>(dmabuf.format),
+                                 EGL_IMAGE_PRESERVED_KHR,
+                                 EGL_TRUE};
   for (int i = 0; i < dmabuf.planeCount; ++i) {
     attributes.insert(attributes.end(),
                       {kPlane[i][0], dmabuf.planes[i].fd.get(), kPlane[i][1],
@@ -450,8 +475,8 @@ UniqueFd Egl::createFence() const {
 bool Egl::waitFence(UniqueFd syncFile) const {
   const EGLint attributes[] = {EGL_SYNC_NATIVE_FENCE_FD_ANDROID, syncFile.get(),
                                EGL_NONE};
-  EGLSyncKHR sync = procs_->createSync(
-      display_, EGL_SYNC_NATIVE_FENCE_ANDROID, attributes);
+  EGLSyncKHR sync =
+      procs_->createSync(display_, EGL_SYNC_NATIVE_FENCE_ANDROID, attributes);
   if (sync == EGL_NO_SYNC_KHR)
     return false;
   syncFile.release(); // the sync owns it now

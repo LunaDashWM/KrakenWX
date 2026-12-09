@@ -25,7 +25,7 @@ keyboard, explicit sync, FIFO, commit timing, alpha modifier, tearing
 control, content type, cursor shape, security context,
 foreign toplevel list and management, workspaces, screen capture
 (ext image copy capture, wlr screencopy), background blur, DRM leases, libinput devices, session, output model, and DRM, headless, nested Wayland and nested X11
-backends; XWayland with its window manager and clipboard bridge; the X
+platforms; XWayland with its window manager and clipboard bridge; the X
 protocol module both sessions share; the X11 session's connection, composited window
 management, overlay output and input.
 

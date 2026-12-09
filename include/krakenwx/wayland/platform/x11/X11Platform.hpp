@@ -2,8 +2,8 @@
 
 #include "krakenwx/core/EventLoop.hpp"
 #include "krakenwx/core/UniqueFd.hpp"
-#include "krakenwx/wayland/backend/Backend.hpp"
-#include "krakenwx/wayland/backend/NestedInput.hpp"
+#include "krakenwx/wayland/platform/NestedInput.hpp"
+#include "krakenwx/wayland/platform/Platform.hpp"
 
 #include <memory>
 #include <string>
@@ -18,14 +18,14 @@ class X11Output;
 
 // Outputs as windows of an X server (development, testing): frames go over
 // DRI3 and Present, input comes from XInput 2 and XKB.
-class X11Backend final : public wayland::Backend {
+class X11Platform final : public wayland::Platform {
 public:
   // Connects to `display` (DISPLAY when empty).
-  static std::unique_ptr<X11Backend> create(EventLoop &loop,
-                                            const std::string &display = {});
+  static std::unique_ptr<X11Platform> create(EventLoop &loop,
+                                             const std::string &display = {});
   // Over a socket already connected to the server.
-  static std::unique_ptr<X11Backend> create(EventLoop &loop, UniqueFd socket);
-  ~X11Backend() override;
+  static std::unique_ptr<X11Platform> create(EventLoop &loop, UniqueFd socket);
+  ~X11Platform() override;
 
   bool start() override;
   gfx::Device &device() override { return *device_; }
@@ -36,7 +36,7 @@ public:
 
 private:
   friend X11Output;
-  explicit X11Backend(EventLoop &loop);
+  explicit X11Platform(EventLoop &loop);
   bool init(xcb_connection_t *connection);
   void handle(const void *event);
   void sendKeymap();

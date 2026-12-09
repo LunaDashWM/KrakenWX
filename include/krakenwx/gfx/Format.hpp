@@ -27,7 +27,7 @@ private:
 
 struct FormatInfo {
   std::uint32_t fourcc;
-  std::uint32_t opaque;  // the same layout without alpha, or 0
+  std::uint32_t opaque; // the same layout without alpha, or 0
   std::uint8_t bytesPerPixel;
   bool alpha;
   std::uint8_t bitsPerChannel;

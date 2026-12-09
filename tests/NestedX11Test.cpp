@@ -1,6 +1,6 @@
 #include "RootfulXwayland.hpp"
 
-#include "krakenwx/wayland/backend/x11/X11Backend.hpp"
+#include "krakenwx/wayland/platform/x11/X11Platform.hpp"
 
 #include <linux/input-event-codes.h>
 #include <xcb/xcb.h>
@@ -14,9 +14,10 @@ using namespace kwx::wayland;
 int main() {
   test::RootfulXwayland server("kwx-nested-x11");
   auto loop = EventLoop::create();
-  auto backend = nested::X11Backend::create(*loop, server.connect());
-  KWX_CHECK(backend);
-  xcb_connection_t *control = xcb_connect_to_fd(server.connect().release(), nullptr);
+  auto platform = nested::X11Platform::create(*loop, server.connect());
+  KWX_CHECK(platform);
+  xcb_connection_t *control =
+      xcb_connect_to_fd(server.connect().release(), nullptr);
   KWX_CHECK(!xcb_connection_has_error(control));
   const xcb_window_t root =
       xcb_setup_roots_iterator(xcb_get_setup(control)).data->root;
@@ -26,7 +27,7 @@ int main() {
   Output *focus = nullptr;
   double x = 0, y = 0;
   std::uint32_t button = 0;
-  NestedInput &input = backend->input;
+  NestedInput &input = platform->input;
   auto onKeymap = input.keymap.connect(
       [&](std::string_view text) { keymap = std::string(text); });
   auto onKey =
@@ -47,9 +48,9 @@ int main() {
       });
 
   Output *output = nullptr;
-  auto added = backend->newOutput.connect([&](Output &o) { output = &o; });
-  backend->addOutput(320, 200);
-  KWX_CHECK(backend->start() && output && !keymap.empty());
+  auto added = platform->newOutput.connect([&](Output &o) { output = &o; });
+  platform->addOutput(320, 200);
+  KWX_CHECK(platform->start() && output && !keymap.empty());
 
   auto run = [&](const auto &done) {
     const auto deadline =
@@ -65,7 +66,7 @@ int main() {
       [&](const Presentation &p) { presented += p.presented; });
   const auto *format = output->formats().find(DRM_FORMAT_ARGB8888);
   KWX_CHECK(format);
-  auto buffer = backend->device().allocate(
+  auto buffer = platform->device().allocate(
       320, 200, DRM_FORMAT_ARGB8888, format->modifiers, gfx::Device::Render);
   KWX_CHECK(buffer);
   OutputState state;
@@ -145,6 +146,6 @@ int main() {
   // Buffers go before the device that allocated them.
   state = {};
   buffer.reset();
-  backend.reset();
+  platform.reset();
   xcb_disconnect(control);
 }

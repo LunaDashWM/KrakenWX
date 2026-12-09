@@ -44,8 +44,8 @@ public:
 
   // `modifiers` empty: the driver chooses (implicit modifier).
   std::shared_ptr<Buffer> allocate(int width, int height, std::uint32_t format,
-                         std::span<const std::uint64_t> modifiers,
-                         std::uint32_t usage);
+                                   std::span<const std::uint64_t> modifiers,
+                                   std::uint32_t usage);
 
 private:
   Device(UniqueFd fd, gbm_device *gbm) : fd_(std::move(fd)), gbm_(gbm) {}

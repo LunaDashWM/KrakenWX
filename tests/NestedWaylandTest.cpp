@@ -1,6 +1,6 @@
 #include "Check.hpp"
 
-#include "krakenwx/wayland/backend/wayland/WaylandBackend.hpp"
+#include "krakenwx/wayland/platform/wayland/WaylandPlatform.hpp"
 #include "krakenwx/wayland/seat/Seat.hpp"
 #include "krakenwx/wayland/server/Surface.hpp"
 #include "krakenwx/wayland/server/XdgShell.hpp"
@@ -85,14 +85,14 @@ int main() {
   const std::string socket = host.socket.get_future().get();
 
   auto loop = EventLoop::create();
-  auto backend = nested::WaylandBackend::create(*loop, socket);
-  KWX_CHECK(backend);
+  auto platform = nested::WaylandPlatform::create(*loop, socket);
+  KWX_CHECK(platform);
   std::vector<std::uint32_t> keys;
   std::string keymap;
   Output *focus = nullptr;
   double x = 0, y = 0;
   std::uint32_t button = 0;
-  NestedInput &input = backend->input;
+  NestedInput &input = platform->input;
   auto onKeymap = input.keymap.connect(
       [&](std::string_view text) { keymap = std::string(text); });
   auto onKey = input.key.connect(
@@ -107,9 +107,9 @@ int main() {
       [&](std::uint32_t, std::uint32_t b, bool) { button = b; });
 
   Output *output = nullptr;
-  auto added = backend->newOutput.connect([&](Output &o) { output = &o; });
-  backend->addOutput(640, 480);
-  KWX_CHECK(backend->start() && output);
+  auto added = platform->newOutput.connect([&](Output &o) { output = &o; });
+  platform->addOutput(640, 480);
+  KWX_CHECK(platform->start() && output);
   // The host chose the size.
   KWX_CHECK(output->modes().front().width == 320 &&
             output->modes().front().height == 200);
@@ -121,7 +121,7 @@ int main() {
       output->presented.connect([&](const Presentation &) { ++presented; });
   const auto *format = output->formats().find(DRM_FORMAT_ABGR8888);
   KWX_CHECK(format);
-  auto buffer = backend->device().allocate(
+  auto buffer = platform->device().allocate(
       320, 200, DRM_FORMAT_ABGR8888, format->modifiers, gfx::Device::Render);
   KWX_CHECK(buffer);
   OutputState state;
@@ -149,7 +149,7 @@ int main() {
   // Buffers go before the device that allocated them.
   state = {};
   buffer.reset();
-  backend.reset();
+  platform.reset();
   host.stop = true;
   hostThread.join();
 }

@@ -56,7 +56,7 @@ Survey of `src/` on LunaDash `dev` (88 files touch `wlr_`, about 300 distinct sy
 | Shells | xdg-shell, xdg-decoration, layer-shell, session-lock, xdg-activation | Kept. |
 | Desktop protocols | foreign-toplevel (wlr + ext list), ext-workspace, ext-image-capture-source / copy-capture, screencopy, data-device, data-control, idle-notify / inhibit, presentation-time, viewporter, fractional-scale, single-pixel-buffer, cursor-shape, xdg-output, linux-dmabuf, linux-drm-syncobj, ext-background-effect | Kept. New: tearing-control, color-management-v1, content-type, fifo, commit-timing. |
 | XWayland | `wlr_xwayland` server and surfaces, icons via xcb-ewmh | Wayland session, using the shared X protocol module. |
-| Backends | `wlr_backend_autocreate` (DRM, nested X11, nested Wayland) | Explicit selection instead of autocreate. |
+| Platforms | `wlr_backend_autocreate` (DRM, nested X11, nested Wayland) | Explicit selection instead of autocreate. |
 
 ## Layout
 
@@ -86,7 +86,7 @@ KrakenWX/
 │   │   ├── seat/              wl_seat, focus, grabs, keyboard (xkb), pointer, cursor, touch
 │   │   ├── input/             libinput devices and their configuration
 │   │   ├── xwayland/          XWayland process and its window manager
-│   │   └── backend/
+│   │   └── platform/
 │   │       ├── drm/           KMS atomic, libseat, udev hotplug, EDID, planes
 │   │       ├── headless/      offscreen outputs for tests and capture
 │   │       ├── wayland/       nested in a Wayland compositor (development)
@@ -194,7 +194,7 @@ Protocol extensions that add surface state (viewporter and those that follow) wr
 `Surface::pending()` and may refuse a commit through `Surface::validating`. linux-dmabuf v5
 shares a sealed format table and names the render device in its feedback; a new buffer is
 imported once through the compositor's check before the client gets it.
-`OutputGlobal` is a wl_output (v4) described by plain `OutputInfo`, so any backend can
+`OutputGlobal` is a wl_output (v4) described by plain `OutputInfo`, so any platform can
 publish one; removed globals linger five seconds for clients still binding them.
 xdg-output follows its updates. `PresentationTime` moves feedback with the surface's
 commits: the compositor says which output a frame showing the surface went to
@@ -265,7 +265,7 @@ on their own when their source goes or stops fitting.
 
 `BackgroundEffectManager` puts ext-background-effect blur regions in `SurfaceState::blur`
 and tells clients whether blur is available. `DrmLeaseDevice` serves drm-lease over a
-`DrmLeaseProvider`; the DRM backend is one, offering non-desktop connectors (VR headsets)
+`DrmLeaseProvider`; the DRM platform is one, offering non-desktop connectors (VR headsets)
 with a free CRTC and primary plane each, which its outputs then leave alone. Mesa's legacy
 wl_drm is left out: linux-dmabuf v4 and later covers its clients.
 `input/` runs libinput on the session's udev seat, opening devices through libseat and
@@ -286,28 +286,28 @@ and applies a mode, scale, transform and layout position as one test-then-commit
 implement one seat with LunaDash's focus model on libinput and xkbcommon, with typed
 device configuration (accel profile and speed, tap, natural scroll, disable-while-typing).
 `session/` holds the seat (libseat: logind, seatd or direct), opens device nodes through
-it and watches udev for GPU hot-plug. `backend/drm` is atomic KMS only. Frames are
+it and watches udev for GPU hot-plug. `platform/drm` is atomic KMS only. Frames are
 nonblocking commits that carry the render fence as `IN_FENCE_FD`; the page-flip event is
 the presentation, and `scheduleFrame()` waits for the next vblank with a CRTC sequence
 event. Tearing frames are async flips: they may change only the framebuffer and take no
-fence, so the backend waits for the fence on the event loop and falls back to a vblank
+fence, so the platform waits for the fence on the event loop and falls back to a vblank
 flip when the driver refuses. HDR10 sets `HDR_OUTPUT_METADATA` and `Colorspace`; gamma
 ramps, the colour matrix, `max bpc` and the content type map to their KMS properties.
 Cursor moves ride in the next frame's commit, or in a cursor-only commit when no frame is
 coming; a frame committed during a cursor-only flip is queued behind it. Modes the display
 does not list get CVT timings (libxcvt), and EDID is read with libdisplay-info. A DRM
-lease fd works in place of the session. Multi-GPU is out of scope for now. `backend/headless` refreshes outputs on a timerfd aligned to a
+lease fd works in place of the session. Multi-GPU is out of scope for now. `platform/headless` refreshes outputs on a timerfd aligned to a
 vblank grid, so frame pacing, presentation feedback and tearing can be tested without a
 display.
 
-`backend/wayland` makes each output a window of a host Wayland compositor. Frames are
+`platform/wayland` makes each output a window of a host Wayland compositor. Frames are
 imported over linux-dmabuf with the host's format table and attached once their fence
 signals. Presentation-time feedback drives `presented`, or frame callbacks when the host
 has none. The window's size follows the host's configure, and close removes the output.
 Host input arrives through `NestedInput`, a plain set of signals that the X11 nested
-backend shares, so a compositor feeds both into its seat the same way.
+platform shares, so a compositor feeds both into its seat the same way.
 
-`backend/x11` does the same in an X server, presenting through xproto's `PresentTarget`
+`platform/x11` does the same in an X server, presenting through xproto's `PresentTarget`
 (described below). The keymap comes from xkbcommon-x11, keys and the pointer from XInput 2.2, and the
 host cursor is hidden so that the scene draws its own. ConfigureNotify resizes the output,
 and WM_DELETE_WINDOW removes it. The test runs a rootful Xwayland on a KrakenWX host
@@ -332,7 +332,7 @@ content). `PresentTarget` shows dmabufs on a window: each buffer becomes a DRI3 
 cached until the buffer goes and held until IdleNotify. A frame waits for its fence, then
 goes out with PresentPixmap, with its damage as an XFixes region and tearing as the async
 option. CompleteNotify reports the presentation, and NotifyMSC wakes a frame when nothing
-is in flight. The nested X11 backend and the X11 session's overlay both present with it.
+is in flight. The nested X11 platform and the X11 session's overlay both present with it.
 
 ### XWayland
 `XWayland` locks a display (`/tmp/.XN-lock`), listens on its socket (and the abstract one),
@@ -451,7 +451,7 @@ fullscreen windows.
 ## References
 
 - **[aquamarine](https://github.com/hyprwm/aquamarine)** (BSD-3-Clause), Hyprland's
-  wlroots replacement, for the Wayland session's DRM backend and output model: an output
+  wlroots replacement, for the Wayland session's DRM platform and output model: an output
   state with per-field dirty flags; test and commit plus asynchronous commits whose result
   arrives as an event; per-output commit capabilities (queued, timed, VRR, tearing, late
   cursor); a commit thread with a lead time before vblank; HDR metadata, wide colour
@@ -504,7 +504,7 @@ sync, shape, xkb, and xkbcommon-x11.
 ## Migration in LunaDash
 
 LunaDash keeps building against wlroots until KrakenWX covers a whole layer. Order: core
-and gfx; renderers; scene with layers, snapshots and effects; animation engine; Wayland session output with the DRM, headless and nested Wayland and X11 backends;
+and gfx; renderers; scene with layers, snapshots and effects; animation engine; Wayland session output with the DRM, headless and nested Wayland and X11 platforms;
 surfaces and xdg-shell; seat and input; the remaining protocols; XWayland; then the X11
 session. Each step lands behind LunaDash's existing component boundaries
 (`OutputComponent`, `XdgShellComponent`, `PointerComponent`, …), not through a wlroots

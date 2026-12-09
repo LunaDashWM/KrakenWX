@@ -46,7 +46,8 @@ bool Region::intersects(const Rect &rect) const {
   pixman_box32_t box{rect.x(), rect.y(), rect.x() + rect.width(),
                      rect.y() + rect.height()};
   return pixman_region32_contains_rectangle(
-             const_cast<pixman_region32_t *>(&region_), &box) != PIXMAN_REGION_OUT;
+             const_cast<pixman_region32_t *>(&region_), &box) !=
+         PIXMAN_REGION_OUT;
 }
 
 void Region::clear() { pixman_region32_clear(&region_); }
@@ -90,8 +91,8 @@ void Region::expand(int pixels) {
     return;
   std::vector<pixman_box32_t> grown;
   for (const auto &box : boxes())
-    grown.push_back({box.x1 - pixels, box.y1 - pixels, box.x2 + pixels,
-                     box.y2 + pixels});
+    grown.push_back(
+        {box.x1 - pixels, box.y1 - pixels, box.x2 + pixels, box.y2 + pixels});
   pixman_region32_fini(&region_);
   pixman_region32_init_rects(&region_, grown.data(),
                              static_cast<int>(grown.size()));

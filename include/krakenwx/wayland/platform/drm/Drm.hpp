@@ -1,7 +1,7 @@
 #pragma once
 
 #include "krakenwx/core/EventLoop.hpp"
-#include "krakenwx/wayland/backend/Backend.hpp"
+#include "krakenwx/wayland/platform/Platform.hpp"
 #include "krakenwx/wayland/server/protocols/DrmLease.hpp"
 #include "krakenwx/wayland/session/Session.hpp"
 
@@ -18,13 +18,13 @@ class Output;
 // tearing (async flips), VRR, HDR10, gamma and colour matrices in the display
 // engine, and a cursor plane. Non-desktop displays (VR headsets) are not
 // outputs; they are offered for DRM leases.
-class Backend final : public wayland::Backend, public DrmLeaseProvider {
+class Platform final : public wayland::Platform, public DrmLeaseProvider {
 public:
   // The seat's boot GPU, opened through the session.
-  static std::unique_ptr<Backend> create(EventLoop &loop, Session &session);
+  static std::unique_ptr<Platform> create(EventLoop &loop, Session &session);
   // A KMS fd of the caller's: a DRM lease, or read-only probing.
-  static std::unique_ptr<Backend> create(EventLoop &loop, UniqueFd fd);
-  ~Backend() override;
+  static std::unique_ptr<Platform> create(EventLoop &loop, UniqueFd fd);
+  ~Platform() override;
 
   bool start() override;
   gfx::Device &device() override { return *device_; }
@@ -42,8 +42,8 @@ public:
   void revokeLease(std::uint32_t lessee) override;
 
 private:
-  Backend(EventLoop &loop, Session *session,
-          std::unique_ptr<SessionDevice> card, UniqueFd fd);
+  Platform(EventLoop &loop, Session *session,
+           std::unique_ptr<SessionDevice> card, UniqueFd fd);
   bool init();
   void scan();
   void activeChanged(bool active);

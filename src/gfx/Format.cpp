@@ -8,21 +8,25 @@
 namespace kwx::gfx {
 
 void FormatSet::add(std::uint32_t fourcc, std::uint64_t modifier) {
-  auto it = std::lower_bound(
-      formats_.begin(), formats_.end(), fourcc,
-      [](const Format &format, std::uint32_t code) { return format.fourcc < code; });
+  auto it = std::lower_bound(formats_.begin(), formats_.end(), fourcc,
+                             [](const Format &format, std::uint32_t code) {
+                               return format.fourcc < code;
+                             });
   if (it == formats_.end() || it->fourcc != fourcc)
     it = formats_.insert(it, Format{fourcc, {}});
   auto &modifiers = it->modifiers;
-  const auto at = std::lower_bound(modifiers.begin(), modifiers.end(), modifier);
+  const auto at =
+      std::lower_bound(modifiers.begin(), modifiers.end(), modifier);
   if (at == modifiers.end() || *at != modifier)
     modifiers.insert(at, modifier);
 }
 
 const FormatSet::Format *FormatSet::find(std::uint32_t fourcc) const {
-  const auto it = std::lower_bound(
-      formats_.begin(), formats_.end(), fourcc,
-      [](const Format &format, std::uint32_t code) { return format.fourcc < code; });
+  const auto it =
+      std::lower_bound(formats_.begin(), formats_.end(), fourcc,
+                       [](const Format &format, std::uint32_t code) {
+                         return format.fourcc < code;
+                       });
   return it != formats_.end() && it->fourcc == fourcc ? &*it : nullptr;
 }
 

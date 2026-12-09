@@ -191,8 +191,7 @@ void Xwm::setCursor(const std::uint32_t *pixels, int width, int height,
   const xcb_gcontext_t gc = xcb_generate_id(connection());
   xcb_create_gc(connection(), gc, pixmap, 0, nullptr);
   xcb_put_image(connection(), XCB_IMAGE_FORMAT_Z_PIXMAP, pixmap, gc, w, h, 0, 0,
-                0, 32,
-                static_cast<std::uint32_t>(width * height * 4),
+                0, 32, static_cast<std::uint32_t>(width * height * 4),
                 reinterpret_cast<const std::uint8_t *>(pixels));
   xcb_free_gc(connection(), gc);
   const xcb_render_picture_t picture = xcb_generate_id(connection());

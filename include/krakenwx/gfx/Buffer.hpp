@@ -142,13 +142,15 @@ private:
 
 class SolidBuffer final : public Buffer {
 public:
-  static std::shared_ptr<SolidBuffer> create(std::array<float, 4> premultiplied);
+  static std::shared_ptr<SolidBuffer>
+  create(std::array<float, 4> premultiplied);
   std::optional<std::array<float, 4>> solidColor() const override {
     return color_;
   }
 
 private:
-  explicit SolidBuffer(std::array<float, 4> color) : Buffer(1, 1), color_(color) {}
+  explicit SolidBuffer(std::array<float, 4> color)
+      : Buffer(1, 1), color_(color) {}
   std::array<float, 4> color_;
 };
 

@@ -52,8 +52,9 @@ void endDispatch(const char *source) {
         sections += " " + entry.detail;
       sections += " " + std::to_string(entry.us / 1000) + " ms";
     }
-    logWarning("KrakenWX stall: %lld ms in one %s dispatch (%s)", elapsed / 1000,
-               source, sections.empty() ? "no traced section" : sections.c_str());
+    logWarning("KrakenWX stall: %lld ms in one %s dispatch (%s)",
+               elapsed / 1000, source,
+               sections.empty() ? "no traced section" : sections.c_str());
   }
   slow.clear();
 }

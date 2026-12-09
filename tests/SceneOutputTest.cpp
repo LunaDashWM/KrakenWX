@@ -1,8 +1,8 @@
 #include "Check.hpp"
 
 #include "krakenwx/scene/Graphics.hpp"
-#include "krakenwx/wayland/backend/headless/Headless.hpp"
 #include "krakenwx/wayland/output/SceneOutput.hpp"
+#include "krakenwx/wayland/platform/headless/Headless.hpp"
 
 #include <drm_fourcc.h>
 
@@ -13,20 +13,20 @@ using namespace kwx::wayland;
 
 static void run(scene::Graphics::Api api) {
   auto loop = EventLoop::create();
-  auto backend = headless::Backend::create(*loop);
-  KWX_CHECK(backend);
-  auto graphics = scene::Graphics::create(backend->device(), api);
+  auto platform = headless::Platform::create(*loop);
+  KWX_CHECK(platform);
+  auto graphics = scene::Graphics::create(platform->device(), api);
   if (!graphics && api == scene::Graphics::Api::Vulkan)
     return; // No Vulkan here.
   KWX_CHECK(graphics && graphics->api() == api);
   Output *output = nullptr;
-  auto added = backend->newOutput.connect([&](Output &o) { output = &o; });
-  backend->addOutput({320, 200, 60000}, graphics->renderFormats());
-  KWX_CHECK(backend->start() && output);
+  auto added = platform->newOutput.connect([&](Output &o) { output = &o; });
+  platform->addOutput({320, 200, 60000}, graphics->renderFormats());
+  KWX_CHECK(platform->start() && output);
 
   scene::Scene scene;
   scene::RectNode rect(scene.root(), 100, 100, {1, 0, 0, 1});
-  SceneOutput shown(*output, scene, *graphics, backend->device());
+  SceneOutput shown(*output, scene, *graphics, platform->device());
   int painted = 0, ticks = 0, presented = 0;
   auto onPainted = shown.painted.connect([&] { ++painted; });
   auto onTick = shown.beforePaint.connect([&](anim::Time) { ++ticks; });

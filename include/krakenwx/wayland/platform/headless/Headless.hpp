@@ -1,7 +1,7 @@
 #pragma once
 
 #include "krakenwx/core/EventLoop.hpp"
-#include "krakenwx/wayland/backend/Backend.hpp"
+#include "krakenwx/wayland/platform/Platform.hpp"
 
 #include <memory>
 #include <vector>
@@ -12,11 +12,11 @@ class Output;
 
 // Outputs without displays, refreshing on timers: tests, remote desktops,
 // screen recording of virtual screens.
-class Backend final : public wayland::Backend {
+class Platform final : public wayland::Platform {
 public:
   // Renders on the first render node.
-  static std::unique_ptr<Backend> create(EventLoop &loop);
-  ~Backend() override;
+  static std::unique_ptr<Platform> create(EventLoop &loop);
+  ~Platform() override;
 
   bool start() override;
   gfx::Device &device() override { return *device_; }
@@ -25,7 +25,7 @@ public:
   wayland::Output &addOutput(const Mode &mode, gfx::FormatSet formats);
 
 private:
-  Backend(EventLoop &loop, std::unique_ptr<gfx::Device> device);
+  Platform(EventLoop &loop, std::unique_ptr<gfx::Device> device);
 
   EventLoop &loop_;
   std::unique_ptr<gfx::Device> device_;

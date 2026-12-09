@@ -112,6 +112,8 @@ int main() {
     toplevel = &t;
     XdgSurface &xdg = t.xdgSurface();
     shown = std::make_unique<ShellSurfaceTree>(xdg, scene.root());
+    // 40x25 from the window geometry's corner (2, 2).
+    shown->setPopupBounds(Rect(2, 2, 40, 25));
     connections.push_back(xdg.initialCommit.connect([&] {
       ++initial;
       XdgToplevelConfigure state;
@@ -125,10 +127,6 @@ int main() {
       toplevel = nullptr;
       shown.reset();
     }));
-  });
-  auto onPopup = shell->newPopup.connect([&](XdgPopup &popup) {
-    connections.push_back(popup.xdgSurface().initialCommit.connect(
-        [&popup] { popup.unconstrain({0, 0, 40, 25}); }));
   });
 
   test::Steps steps;

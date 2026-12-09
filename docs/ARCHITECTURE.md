@@ -178,7 +178,8 @@ locked. `Scene::nodeAt` hit-tests through transforms and clips. An output can le
 of the root's children (what it shows on a plane instead): the tree is not collected
 there and its damage does not reach it. `SurfaceTree` (a surface
 and its subsurfaces) comes with the Wayland server, and `ShellSurfaceTree` adds an xdg or
-layer surface's popups, nested and placed from their geometry, shown while mapped.
+layer surface's popups, nested, configured inside the popup bounds the compositor gives
+(an output's area), placed from their geometry and shown while mapped.
 
 ### wayland session
 `server/` owns the `wl_display`, clients, `wl_surface` state (double-buffered, explicit

@@ -25,10 +25,13 @@ void ShellSurfaceTree::add(XdgPopup &popup) {
   XdgSurface &xdg = popup.xdgSurface();
   entry->popup = &popup;
   entry->tree = std::make_unique<ShellSurfaceTree>(xdg, tree_);
+  entry->tree->parent_ = this;
   entry->tree->tree().setEnabled(xdg.mapped());
+  entry->initialCommit =
+      xdg.initialCommit.connect([this, raw] { constrain(*raw); });
   entry->committed = xdg.committed.connect([this, raw] { place(*raw); });
   entry->repositioned =
-      popup.repositioned.connect([this, raw] { place(*raw); });
+      popup.repositioned.connect([this, raw] { constrain(*raw); });
   entry->mapping =
       xdg.mapping.connect([raw] { raw->tree->tree().setEnabled(true); });
   entry->unmapping =
@@ -38,6 +41,32 @@ void ShellSurfaceTree::add(XdgPopup &popup) {
   });
   place(*entry);
   popups_.push_back(std::move(entry));
+}
+
+Point ShellSurfaceTree::offset() const {
+  if (!parent_)
+    return {};
+  const Point above = parent_->offset();
+  return {above.x() + static_cast<int>(tree_.x()),
+          above.y() + static_cast<int>(tree_.y())};
+}
+
+void ShellSurfaceTree::constrain(Popup &popup) const {
+  const ShellSurfaceTree *root = this;
+  while (root->parent_)
+    root = root->parent_;
+  if (!root->bounds_) {
+    popup.popup->configure(popup.popup->positioner().place());
+    return;
+  }
+  // The bounds relative to this surface's window geometry, which popup
+  // positions are relative to.
+  const Point at = offset();
+  const Rect origin = xdg_ ? xdg_->geometry() : Rect();
+  const Rect &bounds = *root->bounds_;
+  popup.popup->unconstrain(Rect(bounds.x() - at.x() - origin.x(),
+                                bounds.y() - at.y() - origin.y(),
+                                bounds.width(), bounds.height()));
 }
 
 void ShellSurfaceTree::place(Popup &popup) const {

@@ -184,9 +184,7 @@ struct SeatProtocol {
           [](wl_client *client, wl_resource *resource, std::uint32_t serial,
              wl_resource *surfaceResource, std::int32_t x, std::int32_t y) {
             Seat *s = seat(resource);
-            if (!s || !s->pointerFocus_ ||
-                s->pointerFocus_->client() != client ||
-                serial != s->pointerEnterSerial_)
+            if (!s || !s->validatePointerEnter(client, serial))
               return;
             Surface *surface =
                 surfaceResource ? Surface::from(surfaceResource) : nullptr;

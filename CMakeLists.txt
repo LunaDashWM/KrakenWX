@@ -144,6 +144,7 @@ if(KRAKENWX_WAYLAND)
         src/wayland/backend/headless/Headless.cpp
         src/wayland/output/Output.cpp
         src/wayland/input/Input.cpp
+        src/wayland/seat/CursorShape.cpp
         src/wayland/seat/DataDevice.cpp
         src/wayland/seat/PointerProtocols.cpp
         src/wayland/seat/SelectionProtocols.cpp
@@ -155,16 +156,19 @@ if(KRAKENWX_WAYLAND)
         src/wayland/server/SurfaceTree.cpp
         src/wayland/server/XdgShell.cpp
         src/wayland/server/OutputGlobal.cpp
+        src/wayland/server/protocols/ForeignToplevel.cpp
         src/wayland/server/protocols/FractionalScale.cpp
         src/wayland/server/protocols/Idle.cpp
         src/wayland/server/protocols/LayerShell.cpp
         src/wayland/server/protocols/LinuxDmabuf.cpp
         src/wayland/server/protocols/PresentationTime.cpp
         src/wayland/server/protocols/SessionLock.cpp
+        src/wayland/server/protocols/SecurityContext.cpp
         src/wayland/server/protocols/SinglePixelBuffer.cpp
         src/wayland/server/protocols/SurfaceHints.cpp
         src/wayland/server/protocols/SurfaceSync.cpp
         src/wayland/server/protocols/Viewporter.cpp
+        src/wayland/server/protocols/Workspace.cpp
         src/wayland/server/protocols/XdgActivation.cpp
         src/wayland/server/protocols/XdgDecoration.cpp
         src/wayland/server/protocols/XdgOutput.cpp
@@ -176,7 +180,9 @@ if(KRAKENWX_WAYLAND)
         stable/viewporter/viewporter.xml
         stable/xdg-shell/xdg-shell.xml
         staging/ext-data-control/ext-data-control-v1.xml
+        staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml
         staging/ext-idle-notify/ext-idle-notify-v1.xml
+        staging/ext-workspace/ext-workspace-v1.xml
         staging/ext-session-lock/ext-session-lock-v1.xml
         staging/fractional-scale/fractional-scale-v1.xml
         staging/single-pixel-buffer/single-pixel-buffer-v1.xml
@@ -192,12 +198,16 @@ if(KRAKENWX_WAYLAND)
         unstable/text-input/text-input-unstable-v3.xml
         staging/alpha-modifier/alpha-modifier-v1.xml
         staging/commit-timing/commit-timing-v1.xml
+        stable/tablet/tablet-v2.xml
+        staging/cursor-shape/cursor-shape-v1.xml
         staging/content-type/content-type-v1.xml
+        staging/security-context/security-context-v1.xml
         staging/fifo/fifo-v1.xml
         staging/linux-drm-syncobj/linux-drm-syncobj-v1.xml
         staging/tearing-control/tearing-control-v1.xml
         ${PROJECT_SOURCE_DIR}/protocols/input-method-unstable-v2.xml
         ${PROJECT_SOURCE_DIR}/protocols/virtual-keyboard-unstable-v1.xml
+        ${PROJECT_SOURCE_DIR}/protocols/wlr-foreign-toplevel-management-unstable-v1.xml
         ${PROJECT_SOURCE_DIR}/protocols/wlr-layer-shell-unstable-v1.xml)
     target_include_directories(krakenwx-wayland PRIVATE src)
     target_link_libraries(krakenwx-wayland

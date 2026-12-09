@@ -206,6 +206,12 @@ public:
   };
   // A client with pointer focus set its cursor.
   Signal<const CursorRequest &> requestCursor;
+  // Whether `client` has pointer focus entered with `serial`: what cursor
+  // requests must answer.
+  bool validatePointerEnter(wl_client *client, std::uint32_t serial) const {
+    return pointerFocus_ && pointerFocus_->client() == client &&
+           serial == pointerEnterSerial_;
+  }
 
   // The clipboard and the primary selection. A source stays set until it is
   // replaced (then cancelled) or destroyed.

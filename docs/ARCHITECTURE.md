@@ -243,6 +243,14 @@ the buffer is replaced and unlocked, FIFO waits for `FifoManager::refreshed()`, 
 commit-timing waits for its timestamp. Alpha modifier, tearing control and content
 type are plain fields of `SurfaceState`. These per-surface objects share
 `SurfaceExtension`, which makes them inert when their surface goes first.
+
+`ForeignToplevels` publishes one `ForeignToplevel` per window on both
+ext-foreign-toplevel-list and wlr foreign toplevel management, with wlr requests as
+signals; `WorkspaceManager` does the same for ext-workspace, handing a client's requests
+over in order at its commit. Setters send at once and one `done` follows each batch from
+an idle callback. `CursorShapeManager` turns cursor-shape requests into theme names, and
+`SecurityContextManager` accepts clients on a sandbox's socket and tags them with its
+`SecurityContext` for `Display::setGlobalFilter`.
 `input/` runs libinput on the session's udev seat, opening devices through libseat and
 suspending with the session. `InputDevice::configure` takes a `DeviceConfig` whose
 unset fields fall back to the device default (acceleration, natural scroll, tap, drag,

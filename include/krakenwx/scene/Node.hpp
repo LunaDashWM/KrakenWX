@@ -49,7 +49,7 @@ public:
   const Effects &effects() const;
   void setEffects(Effects effects);
 
-  // Whether hit-testing may return this node (leaves only).
+  // Whether hit-testing may return this node (a tree: anything in it).
   bool input() const { return input_; }
   void setInput(bool input) { input_ = input; }
 

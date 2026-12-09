@@ -17,7 +17,8 @@ constexpr std::uint64_t kLinear[] = {DRM_FORMAT_MOD_LINEAR};
 Cursor::Cursor(EventLoop &loop, scene::Scene &scene, gfx::Device &device)
     : loop_(loop), device_(device), tree_(scene.root()), node_(tree_) {
   tree_.setEnabled(false);
-  node_.setInput(false);
+  // Never what the pointer points at.
+  tree_.setInput(false);
 }
 
 Cursor::~Cursor() {

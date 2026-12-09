@@ -372,6 +372,8 @@ std::optional<Scene::Hit> hitTest(const Node &node, const Mat4 &parent,
     return p[0] >= box.x && p[1] >= box.y && p[0] < box.x + box.width &&
            p[1] < box.y + box.height;
   };
+  if (!node.input())
+    return std::nullopt;
   if (node.kind() == Node::Kind::Tree) {
     const auto &tree = static_cast<const Tree &>(node);
     if (tree.clip()) {
@@ -385,8 +387,6 @@ std::optional<Scene::Hit> hitTest(const Node &node, const Mat4 &parent,
         return hit;
     return std::nullopt;
   }
-  if (!node.input())
-    return std::nullopt;
   const auto point = local();
   if (!point || !inside(node.bounds(), *point))
     return std::nullopt;

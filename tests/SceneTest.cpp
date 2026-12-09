@@ -84,6 +84,9 @@ void logic() {
   KWX_CHECK(!scene.nodeAt(158, 145) || scene.nodeAt(158, 145)->node != &turned);
   KWX_CHECK(scene.nodeAt(110, 110)->node == &inside);
   KWX_CHECK(!scene.nodeAt(125, 125)); // clipped away
+  window.setInput(false);
+  KWX_CHECK(!scene.nodeAt(110, 110));
+  window.setInput(true);
   turned.setInput(false);
   KWX_CHECK(!scene.nodeAt(150, 152));
 

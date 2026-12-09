@@ -2,32 +2,14 @@
 
 #include "krakenwx/wayland/seat/Seat.hpp"
 
+#include "wayland/Resources.hpp"
+
 #include <functional>
 #include <memory>
 #include <unordered_map>
 #include <vector>
 
 namespace kwx::wayland::selection {
-
-template <typename F> void forClient(wl_list *list, wl_client *client, F f) {
-  wl_resource *resource;
-  wl_resource_for_each(resource, list) if (wl_resource_get_client(resource) ==
-                                           client) f(resource);
-}
-
-// Unlinks resources and drops their user data, so their requests do nothing.
-inline void detach(wl_list *list) {
-  wl_resource *resource, *next;
-  wl_resource_for_each_safe(resource, next, list) {
-    wl_resource_set_user_data(resource, nullptr);
-    wl_list_remove(wl_resource_get_link(resource));
-    wl_list_init(wl_resource_get_link(resource));
-  }
-}
-
-inline void unlink(wl_resource *resource) {
-  wl_list_remove(wl_resource_get_link(resource));
-}
 
 // A source made by a client: its requests fill the mime types, its events
 // are the generated send and cancelled functions.

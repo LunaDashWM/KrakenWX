@@ -1,5 +1,7 @@
 #include "krakenwx/wayland/seat/Seat.hpp"
 
+#include "wayland/Resources.hpp"
+
 #include "krakenwx/core/Log.hpp"
 
 #include <wayland-server-protocol.h>
@@ -17,20 +19,6 @@ namespace kwx::wayland {
 namespace {
 
 constexpr std::uint32_t kVersion = 9;
-
-void unlink(wl_resource *resource) {
-  wl_list_remove(wl_resource_get_link(resource));
-}
-
-void destroyResource(wl_client *, wl_resource *resource) {
-  wl_resource_destroy(resource);
-}
-
-template <typename F> void forClient(wl_list *list, wl_client *client, F f) {
-  wl_resource *resource;
-  wl_resource_for_each(resource, list) if (wl_resource_get_client(resource) ==
-                                           client) f(resource);
-}
 
 // What a pointer surface is.
 class CursorRole final : public SurfaceRole {
@@ -318,14 +306,8 @@ std::unique_ptr<Seat> Seat::create(Display &display, std::string name) {
 
 Seat::~Seat() {
   destroying.emit();
-  for (wl_list *list : {&seats_, &pointers_, &keyboards_, &touches_}) {
-    wl_resource *resource, *next;
-    wl_resource_for_each_safe(resource, next, list) {
-      wl_resource_set_user_data(resource, nullptr);
-      wl_list_remove(wl_resource_get_link(resource));
-      wl_list_init(wl_resource_get_link(resource));
-    }
-  }
+  for (wl_list *list : {&seats_, &pointers_, &keyboards_, &touches_})
+    detach(list);
   wl_global_destroy(global_);
 }
 

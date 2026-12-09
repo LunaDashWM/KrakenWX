@@ -1,5 +1,7 @@
 #include "krakenwx/wayland/server/OutputGlobal.hpp"
 
+#include "wayland/Resources.hpp"
+
 #include <wayland-server-protocol.h>
 
 #include <cmath>
@@ -11,10 +13,6 @@ namespace {
 constexpr std::uint32_t kVersion = 4;
 // How long a removed global stays for clients that are binding it.
 constexpr int kRemovalDelayMs = 5000;
-
-void unlink(wl_resource *resource) {
-  wl_list_remove(wl_resource_get_link(resource));
-}
 
 const struct wl_output_interface kOutput = {
     .release = [](wl_client *,
@@ -67,12 +65,7 @@ OutputGlobal *OutputGlobal::from(wl_resource *resource) {
 
 OutputGlobal::~OutputGlobal() {
   destroying.emit();
-  wl_resource *resource, *next;
-  wl_resource_for_each_safe(resource, next, &resources_) {
-    wl_resource_set_user_data(resource, nullptr);
-    wl_list_remove(wl_resource_get_link(resource));
-    wl_list_init(wl_resource_get_link(resource));
-  }
+  detach(&resources_);
   // Clients may still bind it until they see the removal.
   wl_global_remove(global_);
   wl_global_set_user_data(global_, nullptr);

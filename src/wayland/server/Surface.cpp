@@ -1,5 +1,7 @@
 #include "krakenwx/wayland/server/Surface.hpp"
 
+#include "wayland/Resources.hpp"
+
 #include "krakenwx/wayland/server/ClientBuffer.hpp"
 
 #include <drm_fourcc.h>
@@ -27,14 +29,6 @@ Rect clientRect(std::int32_t x, std::int32_t y, std::int32_t width,
   const int left = std::max(x, INT_MIN / 2), top = std::max(y, INT_MIN / 2);
   return {left, top, static_cast<int>(right - left),
           static_cast<int>(bottom - top)};
-}
-
-void unlink(wl_resource *resource) {
-  wl_list_remove(wl_resource_get_link(resource));
-}
-
-void destroyResource(wl_client *, wl_resource *resource) {
-  wl_resource_destroy(resource);
 }
 
 // Moves the set fields of `from` into `to`. Offsets add up while a state is
@@ -520,12 +514,7 @@ void Subsurface::parentCommitted() {
 }
 
 Compositor::~Compositor() {
-  wl_resource *resource, *next;
-  wl_resource_for_each_safe(resource, next, &resources_) {
-    wl_resource_set_user_data(resource, nullptr);
-    wl_list_remove(wl_resource_get_link(resource));
-    wl_list_init(wl_resource_get_link(resource));
-  }
+  detach(&resources_);
   wl_global_destroy(compositor_);
   wl_global_destroy(subcompositor_);
 }

@@ -1,5 +1,7 @@
 #include "krakenwx/wayland/seat/SelectionProtocols.hpp"
 
+#include "wayland/Resources.hpp"
+
 #include "Selection.hpp"
 
 #include "ext-data-control-v1-protocol.h"
@@ -10,10 +12,6 @@ namespace kwx::wayland {
 using namespace selection;
 
 namespace {
-
-void destroyResource(wl_client *, wl_resource *resource) {
-  wl_resource_destroy(resource);
-}
 
 template <typename T> T *data(wl_resource *resource) {
   return static_cast<T *>(wl_resource_get_user_data(resource));

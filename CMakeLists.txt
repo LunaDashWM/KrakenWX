@@ -171,6 +171,7 @@ if(KRAKENWX_WAYLAND)
         staging/single-pixel-buffer/single-pixel-buffer-v1.xml
         unstable/primary-selection/primary-selection-unstable-v1.xml
         unstable/xdg-output/xdg-output-unstable-v1.xml)
+    target_include_directories(krakenwx-wayland PRIVATE src)
     target_link_libraries(krakenwx-wayland
         PUBLIC krakenwx-common PkgConfig::KRAKENWX_WAYLAND_SERVER
         PRIVATE krakenwx-warnings PkgConfig::KRAKENWX_DRM PkgConfig::KRAKENWX_SESSION

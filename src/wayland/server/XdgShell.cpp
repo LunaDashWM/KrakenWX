@@ -1,5 +1,7 @@
 #include "krakenwx/wayland/server/XdgShell.hpp"
 
+#include "wayland/Resources.hpp"
+
 #include "xdg-shell-protocol.h"
 
 #include <algorithm>
@@ -61,10 +63,6 @@ std::uint32_t flipY(std::uint32_t edges) {
   return (edges & ~(P::Top | P::Bottom)) | (y == P::Top      ? P::Bottom
                                             : y == P::Bottom ? P::Top
                                                              : y);
-}
-
-void destroyResource(wl_client *, wl_resource *resource) {
-  wl_resource_destroy(resource);
 }
 
 } // namespace
@@ -613,6 +611,20 @@ void XdgSurface::reset() {
   }
 }
 
+XdgToplevel *XdgToplevel::from(wl_resource *resource) {
+  return wl_resource_instance_of(resource, &xdg_toplevel_interface,
+                                 &XdgProtocol::kToplevel)
+             ? XdgProtocol::self<XdgToplevel>(resource)
+             : nullptr;
+}
+
+XdgPopup *XdgPopup::from(wl_resource *resource) {
+  return wl_resource_instance_of(resource, &xdg_popup_interface,
+                                 &XdgProtocol::kPopup)
+             ? XdgProtocol::self<XdgPopup>(resource)
+             : nullptr;
+}
+
 XdgToplevel::XdgToplevel(XdgSurface &xdg, wl_resource *resource)
     : xdg_(xdg), resource_(resource) {
   wl_resource_set_implementation(
@@ -741,7 +753,14 @@ XdgPopup::~XdgPopup() {
     wl_resource_set_user_data(resource_, nullptr);
 }
 
-void XdgPopup::setParent(Surface &surface) { parentSurface_ = &surface; }
+void XdgPopup::setParent(Surface &surface) {
+  parentSurface_ = &surface;
+  parentDestroying_ = surface.destroying.connect([this] {
+    parentSurface_ = nullptr;
+    parentDestroying_.disconnect();
+    dismiss();
+  });
+}
 
 std::uint32_t XdgPopup::configure(const Rect &box) {
   if (!resource_ || !xdg_.resource_)

@@ -1,5 +1,7 @@
 #include "krakenwx/wayland/server/protocols/FractionalScale.hpp"
 
+#include "wayland/Resources.hpp"
+
 #include "krakenwx/wayland/server/Surface.hpp"
 
 #include "fractional-scale-v1-protocol.h"
@@ -31,10 +33,6 @@ struct Scale {
     destroying.disconnect();
   }
 };
-
-void destroyResource(wl_client *, wl_resource *resource) {
-  wl_resource_destroy(resource);
-}
 
 const struct wp_fractional_scale_v1_interface kScale = {.destroy =
                                                             destroyResource};

@@ -132,6 +132,7 @@ struct XdgToplevelConfigure {
 
 class XdgToplevel {
 public:
+  static XdgToplevel *from(wl_resource *resource);
   ~XdgToplevel();
 
   XdgSurface &xdgSurface() const { return xdg_; }
@@ -187,6 +188,7 @@ private:
 
 class XdgPopup {
 public:
+  static XdgPopup *from(wl_resource *resource);
   ~XdgPopup();
 
   XdgSurface &xdgSurface() const { return xdg_; }

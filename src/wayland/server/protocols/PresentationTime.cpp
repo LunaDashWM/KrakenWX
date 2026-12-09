@@ -1,5 +1,7 @@
 #include "krakenwx/wayland/server/protocols/PresentationTime.hpp"
 
+#include "wayland/Resources.hpp"
+
 #include "krakenwx/wayland/server/OutputGlobal.hpp"
 #include "krakenwx/wayland/server/Surface.hpp"
 
@@ -12,10 +14,6 @@ namespace kwx::wayland {
 namespace {
 
 constexpr std::uint32_t kVersion = 2;
-
-void unlink(wl_resource *resource) {
-  wl_list_remove(wl_resource_get_link(resource));
-}
 
 // Feedback resources, linked through wl_resource_get_link().
 struct FeedbackList {

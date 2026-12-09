@@ -1,5 +1,7 @@
 #include "krakenwx/wayland/seat/DataDevice.hpp"
 
+#include "wayland/Resources.hpp"
+
 #include "Selection.hpp"
 
 #include <wayland-server-protocol.h>
@@ -10,10 +12,6 @@
 
 namespace kwx::wayland {
 
-using selection::detach;
-using selection::forClient;
-using selection::unlink;
-
 namespace {
 
 #ifdef WL_DATA_DEVICE_MANAGER_RELEASE_SINCE_VERSION
@@ -23,10 +21,6 @@ constexpr std::uint32_t kVersion = 3;
 #endif
 constexpr std::uint32_t kAllActions =
     DataSource::Copy | DataSource::Move | DataSource::Ask;
-
-void destroyResource(wl_client *, wl_resource *resource) {
-  wl_resource_destroy(resource);
-}
 
 class ClientSource final : public DataSource {
 public:

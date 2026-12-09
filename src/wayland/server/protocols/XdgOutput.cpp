@@ -1,5 +1,7 @@
 #include "krakenwx/wayland/server/protocols/XdgOutput.hpp"
 
+#include "wayland/Resources.hpp"
+
 #include "krakenwx/wayland/server/OutputGlobal.hpp"
 
 #include "xdg-output-unstable-v1-protocol.h"
@@ -9,10 +11,6 @@ namespace kwx::wayland {
 namespace {
 
 constexpr std::uint32_t kVersion = 3;
-
-void destroyResource(wl_client *, wl_resource *resource) {
-  wl_resource_destroy(resource);
-}
 
 const struct zxdg_output_v1_interface kXdgOutput = {.destroy = destroyResource};
 

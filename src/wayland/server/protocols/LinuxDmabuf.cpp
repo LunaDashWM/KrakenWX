@@ -1,5 +1,7 @@
 #include "krakenwx/wayland/server/protocols/LinuxDmabuf.hpp"
 
+#include "wayland/Resources.hpp"
+
 #include "krakenwx/wayland/server/ClientBuffer.hpp"
 
 #include "linux-dmabuf-v1-protocol.h"
@@ -35,10 +37,6 @@ struct Params {
   std::uint32_t planes = 0;
   bool used = false;
 };
-
-void destroyResource(wl_client *, wl_resource *resource) {
-  wl_resource_destroy(resource);
-}
 
 const struct wl_buffer_interface kBuffer = {.destroy = destroyResource};
 

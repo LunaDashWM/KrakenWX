@@ -230,10 +230,10 @@ int main() {
       return;
     KWX_CHECK(surface);
     // Shown on the output: the surface enters it and takes its scale.
+    // The frame showing it was submitted there.
     tree = std::make_unique<SurfaceTree>(*surface, scene.root());
     shown.sendFrameDone();
     KWX_CHECK(surface->preferredScale() == 1.5);
-    presentation->submitted(*surface, *output);
     Presentation presented;
     presented.when = anim::Clock::now();
     presented.sequence = 7;

@@ -18,6 +18,7 @@
 
 namespace kwx::wayland {
 
+class OutputGlobal;
 class Surface;
 class Subsurface;
 
@@ -149,6 +150,9 @@ public:
   Signal<> committed;
   Signal<Subsurface &> newSubsurface;
   Signal<> preferredScaleChanged;
+  // A frame of the output showing its current content went out (from a
+  // SurfaceTree on an output with a global).
+  Signal<OutputGlobal &> frameSubmitted;
   Signal<> destroying;
 
 private:

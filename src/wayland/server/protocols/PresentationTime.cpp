@@ -46,6 +46,7 @@ struct PresentationTime::Tracked {
   FeedbackList current;
   Signal<const SurfaceState &, bool &>::Connection validating;
   Signal<>::Connection committed;
+  Signal<OutputGlobal &>::Connection frameSubmitted;
   Signal<>::Connection destroying;
 };
 
@@ -70,6 +71,8 @@ PresentationTime::Tracked &PresentationTime::track(Surface &surface) {
     t->current.discard();
     t->current.takeAll(t->queued);
   });
+  t->frameSubmitted = surface.frameSubmitted.connect(
+      [this, &surface](OutputGlobal &output) { submitted(surface, output); });
   t->destroying = surface.destroying.connect(
       [this, key = &surface] { surfaces_.erase(key); });
   return *t;

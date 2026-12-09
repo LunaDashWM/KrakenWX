@@ -31,9 +31,12 @@ SurfaceTree::SurfaceTree(Surface &surface, scene::Tree &parent)
     newSubsurface_.disconnect();
     destroying_.disconnect();
   });
-  frameDone_ = node_.frameDone.connect([this](scene::Output &) {
-    if (surface_)
-      surface_->sendFrameDone(monotonicMilliseconds());
+  frameDone_ = node_.frameDone.connect([this](scene::Output &output) {
+    if (!surface_)
+      return;
+    surface_->sendFrameDone(monotonicMilliseconds());
+    if (OutputGlobal *global = OutputGlobal::showing(output))
+      surface_->frameSubmitted.emit(*global);
   });
   outputEnter_ = node_.outputEnter.connect(
       [this](scene::Output &output) { outputChanged(output, true); });

@@ -16,8 +16,9 @@ class OutputGlobal;
 class Surface;
 
 // wp_presentation: tells clients when their content reached the screen.
-// Feedback follows a surface's commits; the compositor reports which output
-// showed the content (submitted) and when that output presented it.
+// Feedback follows a surface's commits; a surface's frameSubmitted (or the
+// compositor, through submitted()) says which output showed the content,
+// and the compositor says when that output presented it.
 class PresentationTime {
 public:
   static std::unique_ptr<PresentationTime> create(Display &display);

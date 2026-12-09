@@ -419,6 +419,13 @@ void Seat::setPrimarySelection(DataSource *source) {
   set(primary_, source, primarySelectionChanged);
 }
 
+Seat *Seat::fromPointer(wl_resource *pointer) {
+  return wl_resource_instance_of(pointer, &wl_pointer_interface,
+                                 &SeatProtocol::kPointer)
+             ? static_cast<Seat *>(wl_resource_get_user_data(pointer))
+             : nullptr;
+}
+
 Seat *Seat::from(wl_resource *seat) {
   return wl_resource_instance_of(seat, &wl_seat_interface, &SeatProtocol::kSeat)
              ? static_cast<Seat *>(wl_resource_get_user_data(seat))

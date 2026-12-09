@@ -209,6 +209,8 @@ public:
   void setPrimarySelection(DataSource *source);
 
   static Seat *from(wl_resource *seat);
+  // The seat of a wl_pointer; nullptr when inert.
+  static Seat *fromPointer(wl_resource *pointer);
   Signal<> keyboardFocusChanged;
   Signal<> selectionChanged;
   Signal<> primarySelectionChanged;

@@ -2,6 +2,7 @@
 
 #include "wayland/Resources.hpp"
 
+#include "SeatResources.hpp"
 #include "Selection.hpp"
 
 #include "ext-data-control-v1-protocol.h"
@@ -80,7 +81,7 @@ struct PrimarySelectionManager::Protocol {
                : nullptr);
   }
 
-  static void sendToFocus(SeatDevices::Entry &entry) {
+  static void sendToFocus(SeatResources::Entry &entry) {
     if (Surface *focus = entry.seat.keyboardFocus())
       forClient(&entry.devices, focus->client(),
                 [&](wl_resource *d) { sendSelection(d, entry.seat); });
@@ -98,7 +99,7 @@ struct PrimarySelectionManager::Protocol {
       .set_selection =
           [](wl_client *client, wl_resource *resource, wl_resource *sourceRes,
              std::uint32_t) {
-            auto *entry = data<SeatDevices::Entry>(resource);
+            auto *entry = data<SeatResources::Entry>(resource);
             auto *source = sourceRes ? data<PrimarySource>(sourceRes) : nullptr;
             Surface *focus = entry ? entry->seat.keyboardFocus() : nullptr;
             if ((source && source->used) || !focus ||
@@ -141,7 +142,7 @@ struct PrimarySelectionManager::Protocol {
                   wl_client_post_no_memory(client);
                   return;
                 }
-                SeatDevices::Entry *entry =
+                SeatResources::Entry *entry =
                     manager && seat ? &(*manager->seats_)[*seat] : nullptr;
                 wl_resource_set_implementation(device, &kDevice, entry, unlink);
                 if (!entry) {
@@ -158,7 +159,7 @@ struct PrimarySelectionManager::Protocol {
 };
 
 PrimarySelectionManager::PrimarySelectionManager(wl_display *display)
-    : seats_(std::make_unique<SeatDevices>([](SeatDevices::Entry &entry) {
+    : seats_(std::make_unique<SeatResources>([](SeatResources::Entry &entry) {
         auto send = [&entry] { Protocol::sendToFocus(entry); };
         entry.connections.push_back(
             entry.seat.keyboardFocusChanged.connect(send));
@@ -231,7 +232,7 @@ struct DataControlManager::Protocol {
   };
 
   static void set(wl_resource *resource, wl_resource *sourceRes, bool primary) {
-    auto *entry = data<SeatDevices::Entry>(resource);
+    auto *entry = data<SeatResources::Entry>(resource);
     auto *source = sourceRes ? data<ControlSource>(sourceRes) : nullptr;
     if (source && source->used) {
       wl_resource_post_error(resource,
@@ -288,7 +289,7 @@ struct DataControlManager::Protocol {
               wl_client_post_no_memory(client);
               return;
             }
-            SeatDevices::Entry *entry =
+            SeatResources::Entry *entry =
                 manager && seat ? &(*manager->seats_)[*seat] : nullptr;
             wl_resource_set_implementation(device, &kDevice, entry, unlink);
             if (!entry) {
@@ -305,8 +306,8 @@ struct DataControlManager::Protocol {
 };
 
 DataControlManager::DataControlManager(wl_display *display)
-    : seats_(std::make_unique<SeatDevices>(
-          [](SeatDevices::Entry &entry) {
+    : seats_(std::make_unique<SeatResources>(
+          [](SeatResources::Entry &entry) {
             auto each = [&entry](auto send) {
               return [&entry, send] {
                 wl_resource *device;
@@ -320,7 +321,7 @@ DataControlManager::DataControlManager(wl_display *display)
                 entry.seat.primarySelectionChanged.connect(
                     each(Protocol::sendPrimary)));
           },
-          [](SeatDevices::Entry &entry) {
+          [](SeatResources::Entry &entry) {
             wl_resource *device;
             wl_resource_for_each(device, &entry.devices)
                 ext_data_control_device_v1_send_finished(device);

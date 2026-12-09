@@ -64,7 +64,8 @@ private:
   Signal<>::Connection focusDestroying_;
 };
 
-// wl_data_device_manager (v3, or v4 where libwayland has it): the clipboard and drag and drop on every seat.
+// wl_data_device_manager (v3, or v4 where libwayland has it): the clipboard and
+// drag and drop on every seat.
 class DataDeviceManager {
 public:
   static std::unique_ptr<DataDeviceManager> create(Display &display);

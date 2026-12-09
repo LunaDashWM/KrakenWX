@@ -145,6 +145,7 @@ if(KRAKENWX_WAYLAND)
         src/wayland/output/Output.cpp
         src/wayland/input/Input.cpp
         src/wayland/seat/DataDevice.cpp
+        src/wayland/seat/PointerProtocols.cpp
         src/wayland/seat/SelectionProtocols.cpp
         src/wayland/seat/Seat.cpp
         src/wayland/server/ClientBuffer.cpp
@@ -154,6 +155,7 @@ if(KRAKENWX_WAYLAND)
         src/wayland/server/XdgShell.cpp
         src/wayland/server/OutputGlobal.cpp
         src/wayland/server/protocols/FractionalScale.cpp
+        src/wayland/server/protocols/Idle.cpp
         src/wayland/server/protocols/LayerShell.cpp
         src/wayland/server/protocols/LinuxDmabuf.cpp
         src/wayland/server/protocols/PresentationTime.cpp
@@ -171,11 +173,17 @@ if(KRAKENWX_WAYLAND)
         stable/viewporter/viewporter.xml
         stable/xdg-shell/xdg-shell.xml
         staging/ext-data-control/ext-data-control-v1.xml
+        staging/ext-idle-notify/ext-idle-notify-v1.xml
         staging/ext-session-lock/ext-session-lock-v1.xml
         staging/fractional-scale/fractional-scale-v1.xml
         staging/single-pixel-buffer/single-pixel-buffer-v1.xml
         staging/xdg-activation/xdg-activation-v1.xml
+        unstable/idle-inhibit/idle-inhibit-unstable-v1.xml
+        unstable/keyboard-shortcuts-inhibit/keyboard-shortcuts-inhibit-unstable-v1.xml
+        unstable/pointer-constraints/pointer-constraints-unstable-v1.xml
+        unstable/pointer-gestures/pointer-gestures-unstable-v1.xml
         unstable/primary-selection/primary-selection-unstable-v1.xml
+        unstable/relative-pointer/relative-pointer-unstable-v1.xml
         unstable/xdg-decoration/xdg-decoration-unstable-v1.xml
         unstable/xdg-output/xdg-output-unstable-v1.xml
         ${PROJECT_SOURCE_DIR}/protocols/wlr-layer-shell-unstable-v1.xml)

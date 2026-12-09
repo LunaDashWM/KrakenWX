@@ -8,9 +8,7 @@
 
 namespace kwx::wayland {
 
-namespace selection {
-class SeatDevices;
-}
+class SeatResources;
 
 // zwp_primary_selection_device_manager_v1: middle-click paste. The seat's
 // primary selection is offered to the client with keyboard focus.
@@ -27,7 +25,7 @@ private:
 
   wl_global *global_ = nullptr;
   wl_list resources_;
-  std::unique_ptr<selection::SeatDevices> seats_;
+  std::unique_ptr<SeatResources> seats_;
 };
 
 // ext-data-control-v1: clipboard managers read and set a seat's selection
@@ -45,7 +43,7 @@ private:
 
   wl_global *global_ = nullptr;
   wl_list resources_;
-  std::unique_ptr<selection::SeatDevices> seats_;
+  std::unique_ptr<SeatResources> seats_;
 };
 
 } // namespace kwx::wayland

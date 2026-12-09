@@ -220,6 +220,14 @@ shows a lock surface, and a lock whose client dies without unlocking stays locke
 `XdgDecoration` carries the client's preference and the compositor's mode, and
 `XdgActivation` hands out single-use tokens (also the compositor's own for launches)
 marked by whether a recent input press backed them.
+Pointer extras send to the seat's pointer focus: relative motion, and gestures that
+stay with the surface they began on until they end. `PointerConstraint` (lock or
+confine) carries a region and cursor hint applied with surface commits; the compositor
+activates it, and a one-shot one is defunct once deactivated. `ShortcutsInhibitor` is
+the same kind of compositor-decided switch for keyboard shortcuts. `IdleNotifier`
+(ext-idle-notify v2) runs one timer per notification on the display's loop: the
+compositor reports input with `activity()` and holds all but input-only notifications
+with `setInhibited()` while an `IdleInhibitor` surface it counts is visible.
 `input/` runs libinput on the session's udev seat, opening devices through libseat and
 suspending with the session. `InputDevice::configure` takes a `DeviceConfig` whose
 unset fields fall back to the device default (acceleration, natural scroll, tap, drag,

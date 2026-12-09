@@ -31,6 +31,8 @@ public:
     ~Source();
     Source(const Source &) = delete;
     Source &operator=(const Source &) = delete;
+    // Waits for `events` from now on instead.
+    bool setEvents(std::uint32_t events);
 
   private:
     friend EventLoop;

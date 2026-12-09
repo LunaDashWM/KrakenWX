@@ -66,6 +66,16 @@ static void eventLoop() {
   KWX_CHECK(write(fds[1], "x", 1) == 1);
   KWX_CHECK(loop->dispatch(1000));
   KWX_CHECK(reads == 1 && !source && waits == 1);
+
+  // A source waits for other events once told to.
+  std::uint32_t seen = 0;
+  source = loop->watch(fds[1], EventLoop::Readable,
+                       [&](std::uint32_t events) { seen |= events; });
+  KWX_CHECK(source);
+  KWX_CHECK(loop->dispatch(0) && seen == 0);
+  KWX_CHECK(source->setEvents(EventLoop::Writable));
+  KWX_CHECK(loop->dispatch(1000) && (seen & EventLoop::Writable));
+  source.reset();
   close(fds[0]);
   close(fds[1]);
 

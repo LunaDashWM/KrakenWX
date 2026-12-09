@@ -28,6 +28,13 @@ EventLoop::Source::~Source() {
   loop_.forget(this);
 }
 
+bool EventLoop::Source::setEvents(std::uint32_t events) {
+  epoll_event event{};
+  event.events = events;
+  event.data.ptr = this;
+  return epoll_ctl(loop_.epollFd_, EPOLL_CTL_MOD, fd_, &event) == 0;
+}
+
 void EventLoop::forget(Source *source) {
   for (int i = 0; i < readyCount_; ++i)
     if (ready_[i].data.ptr == source)

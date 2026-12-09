@@ -235,6 +235,14 @@ method is told it is unavailable, popups get the field's cursor rectangle, and a
 grab gets the seat's keymap, repeat info and modifiers; the compositor sends keys to
 `keyboardGrab()` while there is one. A virtual keyboard has a `Keyboard` of its own
 compiled from the client's keymap.
+
+A surface commit can be held back: `Surface::lockPending()` locks the commit being
+validated and `unlock()` lets it go; later commits queue behind it and apply in order.
+linux-drm-syncobj waits for the acquire point there and signals the release point once
+the buffer is replaced and unlocked, FIFO waits for `FifoManager::refreshed()`, and
+commit-timing waits for its timestamp. Alpha modifier, tearing control and content
+type are plain fields of `SurfaceState`. These per-surface objects share
+`SurfaceExtension`, which makes them inert when their surface goes first.
 `input/` runs libinput on the session's udev seat, opening devices through libseat and
 suspending with the session. `InputDevice::configure` takes a `DeviceConfig` whose
 unset fields fall back to the device default (acceleration, natural scroll, tap, drag,

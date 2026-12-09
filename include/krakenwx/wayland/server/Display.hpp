@@ -1,11 +1,15 @@
 #pragma once
 
 #include "krakenwx/core/EventLoop.hpp"
+#include "krakenwx/core/UniqueFd.hpp"
 
+#include <functional>
 #include <memory>
 #include <string>
 
+struct wl_client;
 struct wl_display;
+struct wl_global;
 
 namespace kwx::wayland {
 
@@ -18,15 +22,25 @@ public:
   Display &operator=(const Display &) = delete;
 
   wl_display *native() const { return display_; }
+  EventLoop &loop() const { return loop_; }
 
   // Opens a listening socket in XDG_RUNTIME_DIR; returns its name, or an empty
   // string on failure.
   std::string addSocket();
+  // A client on an already connected socket (a sandbox's, XWayland's).
+  wl_client *addClient(UniqueFd fd);
+  // Which globals each client sees; all of them without a filter.
+  using GlobalFilter =
+      std::function<bool(const wl_client *client, const wl_global *global)>;
+  void setGlobalFilter(GlobalFilter filter);
 
 private:
-  explicit Display(wl_display *display) : display_(display) {}
+  Display(EventLoop &loop, wl_display *display)
+      : loop_(loop), display_(display) {}
 
+  EventLoop &loop_;
   wl_display *display_;
+  GlobalFilter filter_;
   std::unique_ptr<EventLoop::Source> source_;
   Signal<>::Connection flush_;
 };

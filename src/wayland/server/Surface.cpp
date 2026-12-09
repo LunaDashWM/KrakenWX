@@ -61,6 +61,12 @@ void move(SurfaceState &from, SurfaceState &to, bool accumulate) {
     to.viewportWidth = from.viewportWidth;
     to.viewportHeight = from.viewportHeight;
   }
+  if (from.fields & S::AlphaField)
+    to.alpha = from.alpha;
+  if (from.fields & S::TearingField)
+    to.tearing = from.tearing;
+  if (from.fields & S::ContentTypeField)
+    to.contentType = from.contentType;
   wl_list_insert_list(to.frameCallbacks.prev, &from.frameCallbacks);
   wl_list_init(&from.frameCallbacks);
   to.fields |= from.fields;
@@ -282,12 +288,48 @@ void Surface::resetRole() { role_.reset(); }
 void Surface::commit() {
   bool valid = true;
   validating.emit(pending_, valid);
-  if (!valid || (role_ && !role_->precommit(pending_)))
+  if (!valid || (role_ && !role_->precommit(pending_))) {
+    pendingLocks_ = 0;
     return;
+  }
+  const std::uint64_t id = ++commits_;
+  if (pendingLocks_ || !queue_.empty()) {
+    auto state = std::make_unique<SurfaceState>();
+    move(pending_, *state, true);
+    queue_.push_back(
+        {id, std::exchange(pendingLocks_, 0), std::move(state), pendingStack_});
+    return;
+  }
+  proceeded_ = id;
+  proceed(pending_);
+}
+
+std::uint64_t Surface::lockPending() {
+  ++pendingLocks_;
+  return commits_ + 1;
+}
+
+void Surface::unlock(std::uint64_t lock) {
+  const auto it = std::ranges::find(queue_, lock, &Queued::id);
+  if (it == queue_.end() || it->locks == 0)
+    return;
+  --it->locks;
+  while (!queue_.empty() && queue_.front().locks == 0) {
+    Queued next = std::move(queue_.front());
+    queue_.pop_front();
+    // The commit's subsurface order, not what the client has set since.
+    std::swap(pendingStack_, next.stack);
+    proceeded_ = next.id;
+    proceed(*next.state);
+    std::swap(pendingStack_, next.stack);
+  }
+}
+
+void Surface::proceed(SurfaceState &state) {
   if (subsurface_) {
     // Synchronized subsurfaces wait for their parent's commit.
     if (subsurface_->synchronized() || subsurface_->hasCached_) {
-      move(pending_, subsurface_->cached_, true);
+      move(state, subsurface_->cached_, true);
       subsurface_->hasCached_ = true;
       if (subsurface_->synchronized())
         return;
@@ -296,7 +338,7 @@ void Surface::commit() {
       return;
     }
   }
-  apply(pending_);
+  apply(state);
 }
 
 void Surface::apply(SurfaceState &state) {
@@ -459,6 +501,8 @@ Subsurface::~Subsurface() {
   if (parent_) {
     std::erase(parent_->stack_, this);
     std::erase(parent_->pendingStack_, this);
+    for (auto &queued : parent_->queue_)
+      std::erase(queued.stack, this);
   }
 }
 

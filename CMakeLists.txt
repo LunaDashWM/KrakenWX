@@ -162,6 +162,8 @@ if(KRAKENWX_WAYLAND)
         src/wayland/server/protocols/PresentationTime.cpp
         src/wayland/server/protocols/SessionLock.cpp
         src/wayland/server/protocols/SinglePixelBuffer.cpp
+        src/wayland/server/protocols/SurfaceHints.cpp
+        src/wayland/server/protocols/SurfaceSync.cpp
         src/wayland/server/protocols/Viewporter.cpp
         src/wayland/server/protocols/XdgActivation.cpp
         src/wayland/server/protocols/XdgDecoration.cpp
@@ -188,6 +190,12 @@ if(KRAKENWX_WAYLAND)
         unstable/xdg-decoration/xdg-decoration-unstable-v1.xml
         unstable/xdg-output/xdg-output-unstable-v1.xml
         unstable/text-input/text-input-unstable-v3.xml
+        staging/alpha-modifier/alpha-modifier-v1.xml
+        staging/commit-timing/commit-timing-v1.xml
+        staging/content-type/content-type-v1.xml
+        staging/fifo/fifo-v1.xml
+        staging/linux-drm-syncobj/linux-drm-syncobj-v1.xml
+        staging/tearing-control/tearing-control-v1.xml
         ${PROJECT_SOURCE_DIR}/protocols/input-method-unstable-v2.xml
         ${PROJECT_SOURCE_DIR}/protocols/virtual-keyboard-unstable-v1.xml
         ${PROJECT_SOURCE_DIR}/protocols/wlr-layer-shell-unstable-v1.xml)

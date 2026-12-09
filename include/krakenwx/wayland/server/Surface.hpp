@@ -11,6 +11,7 @@
 #include <wayland-server-core.h>
 
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -32,7 +33,11 @@ struct SurfaceState {
     OffsetField = 1 << 6,
     ViewportSourceField = 1 << 7,
     ViewportDestinationField = 1 << 8,
+    AlphaField = 1 << 9,
+    TearingField = 1 << 10,
+    ContentTypeField = 1 << 11,
   };
+  enum class ContentType : std::uint8_t { None, Photo, Video, Game };
 
   SurfaceState();
   ~SurfaceState();
@@ -56,6 +61,11 @@ struct SurfaceState {
   // Surface size; 0: from the source or the buffer.
   int viewportWidth = 0;
   int viewportHeight = 0;
+  // alpha-modifier: multiplies the surface's alpha.
+  float alpha = 1;
+  // tearing-control: the client takes tearing for lower latency.
+  bool tearing = false;
+  ContentType contentType = ContentType::None;
   // wl_callback resources, linked through wl_resource_get_link().
   wl_list frameCallbacks;
 };
@@ -120,6 +130,14 @@ public:
   double preferredScale() const { return preferredScale_; }
   void setPreferredScale(double scale);
 
+  // Holds the commit being validated back until unlock(): explicit sync,
+  // FIFO barriers and commit timing. Later commits queue behind it.
+  std::uint64_t lockPending();
+  void unlock(std::uint64_t lock);
+  // The last commit that left the queue (applied, or cached by a
+  // synchronized subsurface).
+  std::uint64_t commitId() const { return proceeded_; }
+
   // Before a commit is taken: protocol extensions check `pending` and set
   // the flag to false after posting an error.
   Signal<const SurfaceState &, bool &> validating;
@@ -135,6 +153,8 @@ private:
   friend struct CompositorProtocol;
   Surface(wl_client *client, std::uint32_t version, std::uint32_t id);
   void commit();
+  // A commit that passed validation and its locks.
+  void proceed(SurfaceState &state);
   // Applies `state` (pending or cached) and the cached states of
   // synchronized subsurfaces below.
   void apply(SurfaceState &state);
@@ -149,6 +169,16 @@ private:
   const char *roleName_ = nullptr;
   std::vector<Subsurface *> stack_{nullptr};
   std::vector<Subsurface *> pendingStack_{nullptr};
+  struct Queued {
+    std::uint64_t id;
+    int locks;
+    std::unique_ptr<SurfaceState> state;
+    std::vector<Subsurface *> stack;
+  };
+  std::deque<Queued> queue_;
+  std::uint64_t commits_ = 0;
+  std::uint64_t proceeded_ = 0;
+  int pendingLocks_ = 0;
   Subsurface *subsurface_ = nullptr;
   double preferredScale_ = 1;
 };

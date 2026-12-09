@@ -8,7 +8,7 @@ std::unique_ptr<Display> Display::create(EventLoop &loop) {
   wl_display *native = wl_display_create();
   if (!native)
     return nullptr;
-  std::unique_ptr<Display> display(new Display(native));
+  std::unique_ptr<Display> display(new Display(loop, native));
   wl_event_loop *events = wl_display_get_event_loop(native);
   display->source_ = loop.watch(
       wl_event_loop_get_fd(events), EventLoop::Readable,
@@ -30,6 +30,25 @@ Display::~Display() {
 std::string Display::addSocket() {
   const char *name = wl_display_add_socket_auto(display_);
   return name ? name : "";
+}
+
+wl_client *Display::addClient(UniqueFd fd) {
+  wl_client *client = wl_client_create(display_, fd.get());
+  if (client)
+    fd.release();
+  return client;
+}
+
+void Display::setGlobalFilter(GlobalFilter filter) {
+  filter_ = std::move(filter);
+  wl_display_set_global_filter(
+      display_,
+      filter_ ? +[](const wl_client *client, const wl_global *global,
+                    void *data) {
+        return static_cast<Display *>(data)->filter_(client, global);
+      }
+              : nullptr,
+      this);
 }
 
 } // namespace kwx::wayland

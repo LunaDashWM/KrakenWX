@@ -10,6 +10,7 @@
 #include <xcb/xtest.h>
 #include <xkbcommon/xkbcommon.h>
 
+#include <algorithm>
 #include <chrono>
 
 using namespace kwx;
@@ -200,6 +201,9 @@ int main() {
   // Devices; a property the device lacks is refused.
   const auto devices = input->devices();
   KWX_CHECK(!devices.empty());
+  // Xwayland's devices are no libinput touchpads.
+  KWX_CHECK(
+      std::ranges::none_of(devices, [](const auto &d) { return d.touchpad; }));
   const float speed[] = {0.5f};
   KWX_CHECK(!input->setProperty(devices.front().id, "KrakenWX No Such Property",
                                 speed));

@@ -249,6 +249,20 @@ std::vector<Input::Device> Input::devices() const {
           c, xcb_input_xi_query_device(c, XCB_INPUT_DEVICE_ALL), nullptr)};
   if (!reply)
     return result;
+  const xcb_atom_t tapping = atom("libinput Tapping Enabled");
+  const auto taps = [&](xcb_input_device_id_t device) {
+    if (!tapping)
+      return false;
+    Freed<xcb_input_xi_list_properties_reply_t> list{
+        xcb_input_xi_list_properties_reply(
+            c, xcb_input_xi_list_properties(c, device), nullptr)};
+    if (!list)
+      return false;
+    const xcb_atom_t *names =
+        xcb_input_xi_list_properties_properties(list.reply);
+    return std::find(names, names + list.reply->num_properties, tapping) !=
+           names + list.reply->num_properties;
+  };
   for (auto it = xcb_input_xi_query_device_infos_iterator(reply.reply); it.rem;
        xcb_input_xi_device_info_next(&it)) {
     const xcb_input_xi_device_info_t &info = *it.data;
@@ -261,7 +275,7 @@ std::vector<Input::Device> Input::devices() const {
          std::string(xcb_input_xi_device_info_name(it.data),
                      static_cast<std::size_t>(
                          xcb_input_xi_device_info_name_length(it.data))),
-         pointer, keyboard});
+         pointer, keyboard, pointer && taps(info.deviceid)});
   }
   return result;
 }

@@ -48,6 +48,8 @@ public:
     std::string name;
     bool pointer;
     bool keyboard;
+    // A pointer that taps (libinput's touchpads).
+    bool touchpad;
   };
   // The physical devices.
   std::vector<Device> devices() const;

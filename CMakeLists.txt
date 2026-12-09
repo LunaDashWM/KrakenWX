@@ -180,6 +180,7 @@ if(KRAKENWX_WAYLAND)
         src/wayland/server/ClientBuffer.cpp
         src/wayland/server/Display.cpp
         src/wayland/server/Surface.cpp
+        src/wayland/server/ShellSurfaceTree.cpp
         src/wayland/server/SurfaceTree.cpp
         src/wayland/server/XdgShell.cpp
         src/wayland/server/OutputGlobal.cpp

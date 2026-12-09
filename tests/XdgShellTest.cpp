@@ -1,5 +1,7 @@
 #include "WaylandClient.hpp"
 
+#include "krakenwx/scene/Scene.hpp"
+#include "krakenwx/wayland/server/ShellSurfaceTree.hpp"
 #include "krakenwx/wayland/server/XdgShell.hpp"
 
 #include <drm_fourcc.h>
@@ -102,10 +104,14 @@ int main() {
 
   XdgToplevel *toplevel = nullptr;
   int mapped = 0, initial = 0;
+  // The toplevel and its popups in a scene.
+  scene::Scene scene;
+  std::unique_ptr<ShellSurfaceTree> shown;
   std::vector<Signal<>::Connection> connections;
   auto onToplevel = shell->newToplevel.connect([&](XdgToplevel &t) {
     toplevel = &t;
     XdgSurface &xdg = t.xdgSurface();
+    shown = std::make_unique<ShellSurfaceTree>(xdg, scene.root());
     connections.push_back(xdg.initialCommit.connect([&] {
       ++initial;
       XdgToplevelConfigure state;
@@ -115,7 +121,10 @@ int main() {
       toplevel->configure(state);
     }));
     connections.push_back(xdg.mapping.connect([&] { ++mapped; }));
-    connections.push_back(xdg.destroying.connect([&] { toplevel = nullptr; }));
+    connections.push_back(xdg.destroying.connect([&] {
+      toplevel = nullptr;
+      shown.reset();
+    }));
   });
   auto onPopup = shell->newPopup.connect([&](XdgPopup &popup) {
     connections.push_back(popup.xdgSurface().initialCommit.connect(
@@ -166,10 +175,15 @@ int main() {
         client.keep(xdg_wm_base_get_xdg_surface(client.wmBase, popupSurface));
     xdg_popup *popup = client.keep(xdg_surface_get_popup(popupXdg, xdg, rules));
     xdg_popup_add_listener(popup, &kPopup, &events);
+    xdg_surface_add_listener(popupXdg, &kXdgSurface, &events);
     wl_surface_commit(popupSurface);
     client.roundtrip();
     KWX_CHECK(events.popupX == 20 && events.popupY == 5 &&
               events.popupWidth == 30 && events.popupHeight == 20);
+    xdg_surface_ack_configure(popupXdg, events.serial);
+    wl_surface_attach(popupSurface, client.buffer(30, 20, 0xff404040), 0, 0);
+    wl_surface_commit(popupSurface);
+    client.roundtrip();
     steps.reached(3);
     client.roundtrip();
     KWX_CHECK(events.closed);
@@ -204,9 +218,15 @@ int main() {
       KWX_CHECK(toplevel->minSize().width() == 100);
       break;
     }
-    case 3:
+    case 3: {
+      // Where it was slid to, from the toplevel's window geometry (at 2, 2).
+      const auto &children = shown->tree().children();
+      KWX_CHECK(children.size() == 2);
+      const scene::Node &popup = *children.back();
+      KWX_CHECK(popup.x() == 22 && popup.y() == 7 && popup.enabled());
       toplevel->close();
       break;
+    }
     }
   });
   clientThread.join();

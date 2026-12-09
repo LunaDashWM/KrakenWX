@@ -177,7 +177,8 @@ a frame when nothing changed, for clients that wait on a frame callback. `Snapsh
 locked. `Scene::nodeAt` hit-tests through transforms and clips. An output can leave out one
 of the root's children (what it shows on a plane instead): the tree is not collected
 there and its damage does not reach it. `SurfaceTree` (a surface
-and its subsurfaces) comes with the Wayland server.
+and its subsurfaces) comes with the Wayland server, and `ShellSurfaceTree` adds an xdg or
+layer surface's popups, nested and placed from their geometry, shown while mapped.
 
 ### wayland session
 `server/` owns the `wl_display`, clients, `wl_surface` state (double-buffered, explicit

@@ -82,6 +82,8 @@ public:
   Signal<> committed;
   // The client acknowledged `serial`.
   Signal<std::uint32_t> acked;
+  // A popup with this surface as its parent.
+  Signal<XdgPopup &> newPopup;
   Signal<> destroying;
 
 private:

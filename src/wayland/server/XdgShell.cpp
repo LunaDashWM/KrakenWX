@@ -407,6 +407,8 @@ struct XdgProtocol {
             xdg->popup_.reset(
                 new XdgPopup(*xdg, parent, popupResource, *rules));
             xdg->shell_.newPopup.emit(*xdg->popup_);
+            if (parent)
+              parent->newPopup.emit(*xdg->popup_);
           },
       .set_window_geometry =
           [](wl_client *, wl_resource *resource, std::int32_t x, std::int32_t y,

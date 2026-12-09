@@ -53,8 +53,23 @@ bool Keyboard::setKeymap(const KeymapNames &names) {
   const xkb_rule_names rules = {field(names.rules), field(names.model),
                                 field(names.layout), field(names.variant),
                                 field(names.options)};
-  xkb_keymap *keymap =
-      xkb_keymap_new_from_names(context_, &rules, XKB_KEYMAP_COMPILE_NO_FLAGS);
+  return install(
+      xkb_keymap_new_from_names(context_, &rules, XKB_KEYMAP_COMPILE_NO_FLAGS));
+}
+
+bool Keyboard::setKeymapText(std::string_view text) {
+  return install(xkb_keymap_new_from_buffer(context_, text.data(), text.size(),
+                                            XKB_KEYMAP_FORMAT_TEXT_V1,
+                                            XKB_KEYMAP_COMPILE_NO_FLAGS));
+}
+
+void Keyboard::setModifiers(const Modifiers &modifiers) {
+  xkb_state_update_mask(state_, modifiers.depressed, modifiers.latched,
+                        modifiers.locked, 0, 0, modifiers.group);
+  updateModifiers();
+}
+
+bool Keyboard::install(xkb_keymap *keymap) {
   if (!keymap)
     return false;
   char *text = xkb_keymap_get_as_string(keymap, XKB_KEYMAP_FORMAT_TEXT_V1);

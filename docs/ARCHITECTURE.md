@@ -228,6 +228,13 @@ the same kind of compositor-decided switch for keyboard shortcuts. `IdleNotifier
 (ext-idle-notify v2) runs one timer per notification on the display's loop: the
 compositor reports input with `activity()` and holds all but input-only notifications
 with `setInhibited()` while an `IdleInhibitor` surface it counts is visible.
+Text input v3, input method v2 and virtual keyboard v1 are separate objects, and
+`TextInputRelay` (moved from LunaDash's wlroots code) wires one seat the usual way: the
+text field of the keyboard focus talks to the seat's one input method, a second input
+method is told it is unavailable, popups get the field's cursor rectangle, and a keyboard
+grab gets the seat's keymap, repeat info and modifiers; the compositor sends keys to
+`keyboardGrab()` while there is one. A virtual keyboard has a `Keyboard` of its own
+compiled from the client's keymap.
 `input/` runs libinput on the session's udev seat, opening devices through libseat and
 suspending with the session. `InputDevice::configure` takes a `DeviceConfig` whose
 unset fields fall back to the device default (acceleration, natural scroll, tap, drag,

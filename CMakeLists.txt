@@ -148,6 +148,7 @@ if(KRAKENWX_WAYLAND)
         src/wayland/seat/PointerProtocols.cpp
         src/wayland/seat/SelectionProtocols.cpp
         src/wayland/seat/Seat.cpp
+        src/wayland/seat/TextInput.cpp
         src/wayland/server/ClientBuffer.cpp
         src/wayland/server/Display.cpp
         src/wayland/server/Surface.cpp
@@ -186,6 +187,9 @@ if(KRAKENWX_WAYLAND)
         unstable/relative-pointer/relative-pointer-unstable-v1.xml
         unstable/xdg-decoration/xdg-decoration-unstable-v1.xml
         unstable/xdg-output/xdg-output-unstable-v1.xml
+        unstable/text-input/text-input-unstable-v3.xml
+        ${PROJECT_SOURCE_DIR}/protocols/input-method-unstable-v2.xml
+        ${PROJECT_SOURCE_DIR}/protocols/virtual-keyboard-unstable-v1.xml
         ${PROJECT_SOURCE_DIR}/protocols/wlr-layer-shell-unstable-v1.xml)
     target_include_directories(krakenwx-wayland PRIVATE src)
     target_link_libraries(krakenwx-wayland

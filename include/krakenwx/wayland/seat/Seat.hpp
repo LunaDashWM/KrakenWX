@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct xkb_context;
@@ -57,6 +58,8 @@ public:
   Keyboard &operator=(const Keyboard &) = delete;
 
   bool setKeymap(const KeymapNames &names);
+  // An XKB_KEYMAP_FORMAT_TEXT_V1 keymap (a virtual keyboard's).
+  bool setKeymapText(std::string_view text);
   xkb_keymap *keymap() const { return keymap_; }
   xkb_state *state() const { return state_; }
   // The keymap as text in a sealed memfd, for clients.
@@ -67,6 +70,8 @@ public:
   // produces with the modifiers as they were before it.
   std::vector<std::uint32_t> key(std::uint32_t key, bool pressed);
   const Modifiers &modifiers() const { return modifiers_; }
+  // Sets the modifier state outright (a virtual keyboard's).
+  void setModifiers(const Modifiers &modifiers);
   // Depressed and latched modifiers as Modifier bits (for bindings).
   std::uint32_t activeModifiers() const;
   // Num, Caps and Scroll Lock as InputDevice::Led bits.
@@ -89,6 +94,7 @@ public:
 
 private:
   friend class Seat;
+  bool install(xkb_keymap *keymap);
   void updateModifiers();
 
   xkb_context *context_;

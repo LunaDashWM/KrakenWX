@@ -20,7 +20,8 @@ linux-dmabuf, viewporter, single-pixel buffers, wl_output and xdg-output,
 presentation-time, fractional scale, the seat (xkb keyboard, pointer, touch), clipboard, drag and drop, primary
 selection and data control, layer-shell, session lock, xdg-decoration,
 xdg-activation, relative pointer, pointer constraints and gestures, shortcut
-inhibitors, idle notify and inhibit, libinput devices, session, output model, and DRM and headless
+inhibitors, idle notify and inhibit, text input, input method and virtual
+keyboard, libinput devices, session, output model, and DRM and headless
 backends; the X11 connection. The rest follows the migration order
 in that document.
 

@@ -303,14 +303,17 @@ display.
 `platform/wayland` makes each output a window of a host Wayland compositor. Frames are
 imported over linux-dmabuf with the host's format table and attached once their fence
 signals. Presentation-time feedback drives `presented`, or frame callbacks when the host
-has none. The window's size follows the host's configure, and close removes the output.
+has none. The window's size follows the host's configure, committing another mode
+resizes it (its buffers then have that size), a window can open fullscreen, and close
+removes the output.
 Host input arrives through `NestedInput`, a plain set of signals that the X11 nested
 platform shares, so a compositor feeds both into its seat the same way.
 
 `platform/x11` does the same in an X server, presenting through xproto's `PresentTarget`
 (described below). The keymap comes from xkbcommon-x11, keys and the pointer from XInput 2.2, and the
 host cursor is hidden so that the scene draws its own. ConfigureNotify resizes the output,
-and WM_DELETE_WINDOW removes it. The test runs a rootful Xwayland on a KrakenWX host
+committing another mode resizes the window, `_NET_WM_STATE_FULLSCREEN` opens it
+fullscreen, and WM_DELETE_WINDOW removes it. The test runs a rootful Xwayland on a KrakenWX host
 inside the test, listening only on a socket in the private runtime directory.
 
 ### xproto

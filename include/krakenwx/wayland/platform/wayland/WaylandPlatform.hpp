@@ -28,8 +28,11 @@ public:
   bool start() override;
   gfx::Device &device() override { return *device_; }
 
-  // A new window, `width`x`height` until the host resizes it.
-  wayland::Output &addOutput(int width = 1280, int height = 720);
+  // A new window, `width`x`height` until the host resizes it; a fullscreen
+  // one takes the size the host gives it. Committing another mode resizes
+  // the window.
+  wayland::Output &addOutput(int width = 1280, int height = 720,
+                             bool fullscreen = false);
 
   NestedInput input;
 

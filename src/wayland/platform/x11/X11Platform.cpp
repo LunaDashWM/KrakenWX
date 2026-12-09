@@ -39,7 +39,8 @@ double fixed(xcb_input_fp1616_t value) { return value / 65536.0; }
 // A window of the X server.
 class X11Output final : public wayland::Output {
 public:
-  X11Output(X11Platform &platform, int number, int width, int height);
+  X11Output(X11Platform &platform, int number, int width, int height,
+            bool fullscreen);
   ~X11Output() override;
 
   bool test(const OutputState &state) override;
@@ -59,7 +60,8 @@ private:
   Signal<>::Connection framed_;
 };
 
-X11Output::X11Output(X11Platform &platform, int number, int width, int height)
+X11Output::X11Output(X11Platform &platform, int number, int width, int height,
+                     bool fullscreen)
     : platform_(platform), connection_(platform.connection_),
       window_(xcb_generate_id(connection_)) {
   name_ = "X11-" + std::to_string(number);
@@ -110,6 +112,10 @@ X11Output::X11Output(X11Platform &platform, int number, int width, int height)
         present(p);
       });
   framed_ = target_->frame.connect([this] { frame.emit(); });
+  if (fullscreen)
+    xcb_change_property(connection_, XCB_PROP_MODE_REPLACE, window_,
+                        platform.netWmState_, XCB_ATOM_ATOM, 32, 1,
+                        &platform.netWmStateFullscreen_);
   xcb_map_window(connection_, window_);
 }
 
@@ -124,9 +130,10 @@ X11Output::~X11Output() {
 }
 
 bool X11Output::test(const OutputState &state) {
-  const Mode &mode = modes_.front();
-  if (state.has(OutputState::ModeField) &&
-      (state.mode().width != mode.width || state.mode().height != mode.height))
+  const Mode &mode =
+      state.has(OutputState::ModeField) ? state.mode() : modes_.front();
+  if (mode.width <= 0 || mode.height <= 0 || mode.width > UINT16_MAX ||
+      mode.height > UINT16_MAX)
     return false;
   const gfx::BufferLock &buffer = state.buffer();
   if (state.has(OutputState::BufferField) && buffer &&
@@ -141,6 +148,19 @@ bool X11Output::test(const OutputState &state) {
 bool X11Output::commit(const OutputState &state) {
   if (!test(state))
     return false;
+  if (state.has(OutputState::ModeField)) {
+    Mode &mode = modes_.front();
+    if (state.mode().width != mode.width ||
+        state.mode().height != mode.height) {
+      mode.width = state.mode().width;
+      mode.height = state.mode().height;
+      const std::uint32_t size[] = {static_cast<std::uint32_t>(mode.width),
+                                    static_cast<std::uint32_t>(mode.height)};
+      xcb_configure_window(connection_, window_,
+                           XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT,
+                           size);
+    }
+  }
   applied(state);
   if (state.has(OutputState::BufferField) && state.buffer())
     target_->present(state.buffer(), state.damage(),
@@ -202,10 +222,12 @@ bool X11Platform::init(xcb_connection_t *connection) {
   const auto present = xcb_present_query_version(c, 1, 2);
   const auto xfixes = xcb_xfixes_query_version(c, 4, 0);
   const auto xi = xcb_input_xi_query_version(c, 2, 2);
-  const char *names[] = {"WM_PROTOCOLS", "WM_DELETE_WINDOW", "_NET_WM_NAME",
-                         "UTF8_STRING"};
-  xcb_intern_atom_cookie_t atoms[4];
-  for (int i = 0; i < 4; ++i)
+  const char *names[] = {"WM_PROTOCOLS",  "WM_DELETE_WINDOW",
+                         "_NET_WM_NAME",  "UTF8_STRING",
+                         "_NET_WM_STATE", "_NET_WM_STATE_FULLSCREEN"};
+  constexpr int kAtoms = std::size(names);
+  xcb_intern_atom_cookie_t atoms[kAtoms];
+  for (int i = 0; i < kAtoms; ++i)
     atoms[i] = xcb_intern_atom(
         c, 0, static_cast<std::uint16_t>(std::strlen(names[i])), names[i]);
   auto dri3Version = owned(xcb_dri3_query_version_reply(c, dri3, nullptr));
@@ -214,9 +236,11 @@ bool X11Platform::init(xcb_connection_t *connection) {
   auto xfixesVersion =
       owned(xcb_xfixes_query_version_reply(c, xfixes, nullptr));
   auto xiVersion = owned(xcb_input_xi_query_version_reply(c, xi, nullptr));
-  std::uint32_t *atomOut[] = {&protocols_, &deleteWindow_, &netWmName_,
-                              &utf8String_};
-  for (int i = 0; i < 4; ++i)
+  std::uint32_t *atomOut[] = {&protocols_,  &deleteWindow_,
+                              &netWmName_,  &utf8String_,
+                              &netWmState_, &netWmStateFullscreen_};
+  static_assert(std::size(atomOut) == kAtoms);
+  for (int i = 0; i < kAtoms; ++i)
     if (auto reply = owned(xcb_intern_atom_reply(c, atoms[i], nullptr)))
       *atomOut[i] = reply->atom;
   if (!dri3Version ||
@@ -429,9 +453,10 @@ bool X11Platform::start() {
   return true;
 }
 
-wayland::Output &X11Platform::addOutput(int width, int height) {
+wayland::Output &X11Platform::addOutput(int width, int height,
+                                        bool fullscreen) {
   outputs_.push_back(
-      std::make_unique<X11Output>(*this, next_++, width, height));
+      std::make_unique<X11Output>(*this, next_++, width, height, fullscreen));
   X11Output &output = *outputs_.back();
   xcb_flush(connection_);
   if (started_)

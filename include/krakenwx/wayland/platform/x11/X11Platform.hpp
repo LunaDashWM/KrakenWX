@@ -30,7 +30,10 @@ public:
   bool start() override;
   gfx::Device &device() override { return *device_; }
 
-  wayland::Output &addOutput(int width = 1280, int height = 720);
+  // A new window; a fullscreen one takes the size the window manager gives
+  // it. Committing another mode resizes the window.
+  wayland::Output &addOutput(int width = 1280, int height = 720,
+                             bool fullscreen = false);
 
   NestedInput input;
 
@@ -58,6 +61,8 @@ private:
   std::uint32_t protocols_ = 0;
   std::uint32_t netWmName_ = 0;
   std::uint32_t utf8String_ = 0;
+  std::uint32_t netWmState_ = 0;
+  std::uint32_t netWmStateFullscreen_ = 0;
   std::uint8_t inputOpcode_ = 0;
   std::uint8_t xkbEvent_ = 0;
   std::int32_t keyboard_ = -1;

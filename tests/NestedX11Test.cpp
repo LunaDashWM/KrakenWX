@@ -116,7 +116,20 @@ int main() {
   run([&] { return reconfigured == 1; });
   KWX_CHECK(reconfigured == 1 && output->modes().front().width == 400 &&
             output->modes().front().height == 300);
-  KWX_CHECK(!output->test(state));
+  OutputState stale;
+  stale.setBuffer(gfx::BufferLock(buffer), {});
+  KWX_CHECK(!output->test(stale));
+  // Committing another size resizes the window, without asking back.
+  KWX_CHECK(output->commit(state) && output->modes().front().width == 320);
+  for (int i = 0; i < 10; ++i)
+    loop->dispatch(10);
+  auto *geometry = xcb_get_geometry_reply(
+      control, xcb_get_geometry(control, window), nullptr);
+  KWX_CHECK(geometry && geometry->width == 320 && geometry->height == 200);
+  std::free(geometry);
+  for (int i = 0; i < 10; ++i)
+    loop->dispatch(10);
+  KWX_CHECK(reconfigured == 1);
 
   // Closing the window removes the output.
   bool gone = false;

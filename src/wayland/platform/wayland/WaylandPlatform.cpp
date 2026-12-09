@@ -79,7 +79,8 @@ struct WaylandHost {
 // A window of the host.
 class WaylandOutput final : public wayland::Output {
 public:
-  WaylandOutput(WaylandPlatform &platform, int number, int width, int height);
+  WaylandOutput(WaylandPlatform &platform, int number, int width, int height,
+                bool fullscreen);
   ~WaylandOutput() override;
 
   bool test(const OutputState &state) override;
@@ -233,7 +234,7 @@ const wl_buffer_listener WaylandOutput::kBuffer = {
 };
 
 WaylandOutput::WaylandOutput(WaylandPlatform &platform, int number, int width,
-                             int height)
+                             int height, bool fullscreen)
     : platform_(platform), host_(*platform.host_),
       surface_(wl_compositor_create_surface(host_.compositor)),
       xdgSurface_(xdg_wm_base_get_xdg_surface(host_.wmBase, surface_)),
@@ -256,6 +257,8 @@ WaylandOutput::WaylandOutput(WaylandPlatform &platform, int number, int width,
     zxdg_toplevel_decoration_v1_set_mode(
         decoration_, ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
   }
+  if (fullscreen)
+    xdg_toplevel_set_fullscreen(toplevel_, nullptr);
   cursorSurface_ = wl_compositor_create_surface(host_.compositor);
   wl_surface_commit(surface_);
 }
@@ -308,9 +311,9 @@ wl_buffer *WaylandOutput::import(const gfx::BufferLock &lock) {
 }
 
 bool WaylandOutput::test(const OutputState &state) {
-  const Mode &mode = modes_.front();
-  if (state.has(OutputState::ModeField) &&
-      (state.mode().width != mode.width || state.mode().height != mode.height))
+  const Mode &mode =
+      state.has(OutputState::ModeField) ? state.mode() : modes_.front();
+  if (mode.width <= 0 || mode.height <= 0)
     return false;
   const gfx::BufferLock &buffer = state.buffer();
   if (state.has(OutputState::BufferField) && buffer &&
@@ -325,6 +328,11 @@ bool WaylandOutput::test(const OutputState &state) {
 bool WaylandOutput::commit(const OutputState &state) {
   if (!test(state) || !configured_)
     return false;
+  if (state.has(OutputState::ModeField)) {
+    // The window takes the size of the buffers attached to it.
+    modes_.front().width = state.mode().width;
+    modes_.front().height = state.mode().height;
+  }
   applied(state);
   if (state.has(OutputState::Enabled) && !state.enabled()) {
     wl_surface_attach(surface_, nullptr, 0, 0);
@@ -711,9 +719,10 @@ bool WaylandPlatform::start() {
   return true;
 }
 
-wayland::Output &WaylandPlatform::addOutput(int width, int height) {
-  outputs_.push_back(
-      std::make_unique<WaylandOutput>(*this, next_++, width, height));
+wayland::Output &WaylandPlatform::addOutput(int width, int height,
+                                            bool fullscreen) {
+  outputs_.push_back(std::make_unique<WaylandOutput>(*this, next_++, width,
+                                                     height, fullscreen));
   WaylandOutput &output = *outputs_.back();
   // Its size comes with the first configure, the answer to its first commit.
   for (int i = 0; i < 4 && !output.configured(); ++i)

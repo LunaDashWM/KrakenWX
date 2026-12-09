@@ -141,10 +141,26 @@ int main() {
   KWX_CHECK(!keymap.empty() && keys == std::vector<std::uint32_t>{KEY_A});
   KWX_CHECK(focus == output && x == 10 && y == 20 && button == BTN_LEFT);
 
-  // A size the host did not give is refused.
+  // Another size resizes the window: its buffers have that size.
   OutputState wrong;
+  wrong.setBuffer(gfx::BufferLock(buffer), {});
   wrong.setMode({640, 480, 60000, false});
   KWX_CHECK(!output->test(wrong));
+  auto bigger = platform->device().allocate(
+      640, 480, DRM_FORMAT_ABGR8888, format->modifiers, gfx::Device::Render);
+  KWX_CHECK(bigger);
+  OutputState resized;
+  resized.setMode({640, 480, 60000, false});
+  resized.setBuffer(gfx::BufferLock(bigger), {});
+  KWX_CHECK(output->commit(resized) && output->modes().front().width == 640);
+  const auto resizeDeadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (host.width != 640 && std::chrono::steady_clock::now() < resizeDeadline)
+    loop->dispatch(10);
+  KWX_CHECK(host.width == 640);
+  resized = {};
+  wrong = {};
+  bigger.reset();
 
   // Buffers go before the device that allocated them.
   state = {};

@@ -28,6 +28,9 @@ public:
   ForeignToplevel(const ForeignToplevel &) = delete;
   ForeignToplevel &operator=(const ForeignToplevel &) = delete;
 
+  // The toplevel of an ext_foreign_toplevel_handle_v1; nullptr once closed.
+  static ForeignToplevel *fromExtHandle(wl_resource *handle);
+
   // Unique for the session (ext identifier).
   const std::string &identifier() const { return identifier_; }
   const std::string &title() const { return title_; }

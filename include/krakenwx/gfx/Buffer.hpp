@@ -34,9 +34,10 @@ struct Dmabuf {
   bool importSyncFile(int syncFile, bool write) const;
 };
 
-// CPU-visible pixels, valid until Buffer::endAccess().
+// CPU-visible pixels, valid until Buffer::endAccess(). Writable: screen
+// capture fills client buffers through it.
 struct Pixels {
-  const void *data;
+  void *data;
   std::uint32_t format;
   int stride;
 };

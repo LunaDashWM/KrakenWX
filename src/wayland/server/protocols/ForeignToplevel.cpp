@@ -195,6 +195,14 @@ ForeignToplevel::~ForeignToplevel() {
   detach(&wlrHandles_);
 }
 
+ForeignToplevel *ForeignToplevel::fromExtHandle(wl_resource *handle) {
+  return wl_resource_instance_of(handle,
+                                 &ext_foreign_toplevel_handle_v1_interface,
+                                 &ForeignToplevelProtocol::kExtHandle)
+             ? toplevel(handle)
+             : nullptr;
+}
+
 void ForeignToplevel::announceExt(wl_resource *list, bool done) {
   wl_resource *h = ForeignToplevelProtocol::handle(
       *this, list, &ext_foreign_toplevel_handle_v1_interface,

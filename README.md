@@ -23,7 +23,8 @@ xdg-activation, relative pointer, pointer constraints and gestures, shortcut
 inhibitors, idle notify and inhibit, text input, input method and virtual
 keyboard, explicit sync, FIFO, commit timing, alpha modifier, tearing
 control, content type, cursor shape, security context,
-foreign toplevel list and management, workspaces, libinput devices, session, output model, and DRM and headless
+foreign toplevel list and management, workspaces, screen capture
+(ext image copy capture, wlr screencopy), libinput devices, session, output model, and DRM and headless
 backends; the X11 connection. The rest follows the migration order
 in that document.
 

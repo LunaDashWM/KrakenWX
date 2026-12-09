@@ -251,6 +251,13 @@ over in order at its commit. Setters send at once and one `done` follows each ba
 an idle callback. `CursorShapeManager` turns cursor-shape requests into theme names, and
 `SecurityContextManager` accepts clients on a sandbox's socket and tags them with its
 `SecurityContext` for `Display::setGlobalFilter`.
+
+Screen capture goes through `CaptureSource`s the compositor owns (an output, a window),
+each with the buffer constraints it can fill. `ImageCapture` serves ext-image-capture-source,
+ext-image-copy-capture and wlr-screencopy over them: it checks client buffers against
+the constraints, then hands one `CaptureFrame` per capture to `frameRequested`, which the
+compositor fills on its next render and answers with `ready()` or `fail()`. Frames fail
+on their own when their source goes or stops fitting.
 `input/` runs libinput on the session's udev seat, opening devices through libseat and
 suspending with the session. `InputDevice::configure` takes a `DeviceConfig` whose
 unset fields fall back to the device default (acceleration, natural scroll, tap, drag,

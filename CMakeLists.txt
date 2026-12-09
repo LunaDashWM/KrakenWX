@@ -159,6 +159,7 @@ if(KRAKENWX_WAYLAND)
         src/wayland/server/protocols/ForeignToplevel.cpp
         src/wayland/server/protocols/FractionalScale.cpp
         src/wayland/server/protocols/Idle.cpp
+        src/wayland/server/protocols/ImageCapture.cpp
         src/wayland/server/protocols/LayerShell.cpp
         src/wayland/server/protocols/LinuxDmabuf.cpp
         src/wayland/server/protocols/PresentationTime.cpp
@@ -181,6 +182,8 @@ if(KRAKENWX_WAYLAND)
         stable/xdg-shell/xdg-shell.xml
         staging/ext-data-control/ext-data-control-v1.xml
         staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml
+        staging/ext-image-capture-source/ext-image-capture-source-v1.xml
+        staging/ext-image-copy-capture/ext-image-copy-capture-v1.xml
         staging/ext-idle-notify/ext-idle-notify-v1.xml
         staging/ext-workspace/ext-workspace-v1.xml
         staging/ext-session-lock/ext-session-lock-v1.xml
@@ -208,7 +211,8 @@ if(KRAKENWX_WAYLAND)
         ${PROJECT_SOURCE_DIR}/protocols/input-method-unstable-v2.xml
         ${PROJECT_SOURCE_DIR}/protocols/virtual-keyboard-unstable-v1.xml
         ${PROJECT_SOURCE_DIR}/protocols/wlr-foreign-toplevel-management-unstable-v1.xml
-        ${PROJECT_SOURCE_DIR}/protocols/wlr-layer-shell-unstable-v1.xml)
+        ${PROJECT_SOURCE_DIR}/protocols/wlr-layer-shell-unstable-v1.xml
+        ${PROJECT_SOURCE_DIR}/protocols/wlr-screencopy-unstable-v1.xml)
     target_include_directories(krakenwx-wayland PRIVATE src)
     target_link_libraries(krakenwx-wayland
         PUBLIC krakenwx-common PkgConfig::KRAKENWX_WAYLAND_SERVER

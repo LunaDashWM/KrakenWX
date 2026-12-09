@@ -32,6 +32,10 @@ std::string Display::addSocket() {
   return name ? name : "";
 }
 
+bool Display::addSocket(const std::string &name) {
+  return wl_display_add_socket(display_, name.c_str()) == 0;
+}
+
 wl_client *Display::addClient(UniqueFd fd) {
   wl_client *client = wl_client_create(display_, fd.get());
   if (client)

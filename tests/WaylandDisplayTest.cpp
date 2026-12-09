@@ -16,6 +16,9 @@ int main() {
   KWX_CHECK(display);
   const auto socket = display->addSocket();
   KWX_CHECK(!socket.empty());
+  // A name of its own; taken once.
+  KWX_CHECK(display->addSocket("kwx-display-test") &&
+            !display->addSocket("kwx-display-test"));
 
   std::atomic<bool> finished = false;
   bool roundtrip = false;

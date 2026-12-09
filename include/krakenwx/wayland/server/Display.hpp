@@ -28,6 +28,8 @@ public:
   // Opens a listening socket in XDG_RUNTIME_DIR; returns its name, or an empty
   // string on failure.
   std::string addSocket();
+  // The socket `name` in XDG_RUNTIME_DIR; false when it is taken.
+  bool addSocket(const std::string &name);
   // A client on an already connected socket (a sandbox's, XWayland's).
   wl_client *addClient(UniqueFd fd);
   // Which globals each client sees; all of them without a filter.

@@ -28,6 +28,9 @@ public:
   static std::unique_ptr<Device> create(UniqueFd fd);
   // The first render node, for headless and nested sessions.
   static std::unique_ptr<Device> openRenderNode();
+  // The render node of `device` (a host's, a DRI3 server's), else the first
+  // render node.
+  static std::unique_ptr<Device> openRenderNode(dev_t device);
   ~Device();
   Device(const Device &) = delete;
   Device &operator=(const Device &) = delete;

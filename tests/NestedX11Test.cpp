@@ -1,145 +1,22 @@
-#include "Check.hpp"
+#include "RootfulXwayland.hpp"
 
 #include "krakenwx/wayland/backend/x11/X11Backend.hpp"
-#include "krakenwx/wayland/seat/Seat.hpp"
-#include "krakenwx/wayland/server/Surface.hpp"
-#include "krakenwx/wayland/server/XdgShell.hpp"
-#include "krakenwx/wayland/server/protocols/LinuxDmabuf.hpp"
 
-#include <drm_fourcc.h>
 #include <linux/input-event-codes.h>
-#include <poll.h>
-#include <signal.h>
-#include <sys/socket.h>
-#include <sys/un.h>
-#include <sys/wait.h>
-#include <unistd.h>
 #include <xcb/xcb.h>
 #include <xcb/xtest.h>
 
-#include <atomic>
 #include <chrono>
-#include <cstdlib>
-#include <cstring>
-#include <future>
-#include <thread>
 
 using namespace kwx;
 using namespace kwx::wayland;
 
-extern char **environ;
-
-namespace {
-
-// A KrakenWX compositor on its own thread for a rootful Xwayland to run in.
-struct Host {
-  std::promise<std::string> socket;
-  std::atomic<bool> stop{false};
-
-  void run() {
-    auto loop = EventLoop::create();
-    auto display = Display::create(*loop);
-    auto compositor = Compositor::create(
-        *display, {DRM_FORMAT_ARGB8888, DRM_FORMAT_XRGB8888});
-    auto device = gfx::Device::openRenderNode();
-    KWX_CHECK(compositor && device);
-    gfx::FormatSet formats;
-    for (const std::uint32_t format :
-         {DRM_FORMAT_ARGB8888, DRM_FORMAT_XRGB8888, DRM_FORMAT_ABGR8888,
-          DRM_FORMAT_XBGR8888})
-      if (auto probe =
-              device->allocate(16, 16, format, {}, gfx::Device::Render))
-        formats.add(format, probe->dmabuf()->modifier);
-    auto dmabufs = LinuxDmabuf::create(*display, device->id(), formats,
-                                       [](const auto &) { return true; });
-    auto shell = XdgShell::create(*display);
-    auto seat = Seat::create(*display, "host");
-    KWX_CHECK(dmabufs && shell && seat);
-    seat->setCapabilities(Seat::Pointer | Seat::KeyboardCap);
-    std::vector<Signal<>::Connection> connections;
-    auto toplevels = shell->newToplevel.connect([&](XdgToplevel &t) {
-      connections.push_back(
-          t.xdgSurface().initialCommit.connect([&t] { t.configure({}); }));
-      Surface &surface = t.xdgSurface().surface();
-      connections.push_back(
-          surface.committed.connect([s = &surface] { s->sendFrameDone(0); }));
-    });
-    socket.set_value(display->addSocket());
-    while (!stop)
-      loop->dispatch(5);
-  }
-};
-
-UniqueFd connectTo(const sockaddr_un &address) {
-  UniqueFd fd(::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));
-  KWX_CHECK(::connect(fd.get(), reinterpret_cast<const sockaddr *>(&address),
-                      sizeof address) == 0);
-  return fd;
-}
-
-} // namespace
-
 int main() {
-  Host host;
-  std::thread hostThread([&] { host.run(); });
-  const std::string waylandSocket = host.socket.get_future().get();
-
-  // Xwayland listens only on this socket, in the private runtime directory.
-  sockaddr_un address{};
-  address.sun_family = AF_UNIX;
-  const std::string path =
-      std::string(std::getenv("XDG_RUNTIME_DIR")) + "/kwx-nested-x11";
-  std::strncpy(address.sun_path, path.c_str(), sizeof address.sun_path - 1);
-  unlink(path.c_str());
-  UniqueFd listener(::socket(AF_UNIX, SOCK_STREAM, 0));
-  KWX_CHECK(::bind(listener.get(), reinterpret_cast<sockaddr *>(&address),
-                   sizeof address) == 0 &&
-            ::listen(listener.get(), 8) == 0);
-  int ready[2];
-  KWX_CHECK(pipe(ready) == 0);
-  const std::string listenFd = std::to_string(listener.get());
-  const std::string displayFd = std::to_string(ready[1]);
-  std::vector<std::string> env;
-  for (char **e = environ; *e; ++e)
-    if (std::strncmp(*e, "WAYLAND_DISPLAY=", 16) != 0)
-      env.emplace_back(*e);
-  env.push_back("WAYLAND_DISPLAY=" + waylandSocket);
-  std::vector<char *> envp;
-  for (auto &e : env)
-    envp.push_back(e.data());
-  envp.push_back(nullptr);
-  const char *argv[] = {"Xwayland",
-                        ":97",
-                        "-geometry",
-                        "800x600",
-                        "-nolock",
-                        "-nolisten",
-                        "tcp",
-                        "-nolisten",
-                        "unix",
-                        "-nolisten",
-                        "local",
-                        "-listenfd",
-                        listenFd.c_str(),
-                        "-displayfd",
-                        displayFd.c_str(),
-                        nullptr};
-  const pid_t xwayland = fork();
-  if (xwayland == 0) {
-    execvpe("Xwayland", const_cast<char **>(argv), envp.data());
-    _exit(127);
-  }
-  close(ready[1]);
-  pollfd wait{ready[0], POLLIN, 0};
-  char number[16] = {};
-  KWX_CHECK(poll(&wait, 1, 10000) == 1 && read(ready[0], number, 15) > 0);
-  close(ready[0]);
-
+  test::RootfulXwayland server("kwx-nested-x11");
   auto loop = EventLoop::create();
-  auto backend = nested::X11Backend::create(*loop, connectTo(address));
+  auto backend = nested::X11Backend::create(*loop, server.connect());
   KWX_CHECK(backend);
-  xcb_connection_t *control =
-      xcb_connect_to_fd(connectTo(address).release(), nullptr);
+  xcb_connection_t *control = xcb_connect_to_fd(server.connect().release(), nullptr);
   KWX_CHECK(!xcb_connection_has_error(control));
   const xcb_window_t root =
       xcb_setup_roots_iterator(xcb_get_setup(control)).data->root;
@@ -270,9 +147,4 @@ int main() {
   buffer.reset();
   backend.reset();
   xcb_disconnect(control);
-  kill(xwayland, SIGTERM);
-  waitpid(xwayland, nullptr, 0);
-  unlink(path.c_str());
-  host.stop = true;
-  hostThread.join();
 }

@@ -77,6 +77,20 @@ std::unique_ptr<Device> Device::openRenderNode() {
   return device;
 }
 
+std::unique_ptr<Device> Device::openRenderNode(dev_t device) {
+  drmDevice *dev = nullptr;
+  if (device && drmGetDeviceFromDevId(device, 0, &dev) == 0) {
+    UniqueFd fd;
+    if (dev->available_nodes & (1 << DRM_NODE_RENDER))
+      fd = UniqueFd(open(dev->nodes[DRM_NODE_RENDER], O_RDWR | O_CLOEXEC));
+    drmFreeDevice(&dev);
+    if (fd)
+      if (auto result = create(std::move(fd)))
+        return result;
+  }
+  return openRenderNode();
+}
+
 Device::~Device() { gbm_device_destroy(gbm_); }
 
 std::shared_ptr<Buffer> Device::allocate(int width, int height, std::uint32_t format,

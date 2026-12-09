@@ -1,8 +1,8 @@
 #include "krakenwx/wayland/backend/x11/X11Backend.hpp"
 
 #include "krakenwx/core/Log.hpp"
+#include "krakenwx/gfx/Device.hpp"
 #include "krakenwx/xproto/Present.hpp"
-#include "wayland/backend/NestedDevice.hpp"
 
 #include <linux/input-event-codes.h>
 #include <xcb/dri3.h>
@@ -241,7 +241,7 @@ bool X11Backend::init(xcb_connection_t *connection) {
   xcb_xkb_select_events(c, static_cast<xcb_xkb_device_spec_t>(keyboard_),
                         xkbEvents, 0, xkbEvents, 0, 0, nullptr);
 
-  device_ = openDevice(xproto::dri3Device(c, root_));
+  device_ = gfx::Device::openRenderNode(xproto::dri3Device(c, root_));
   if (!device_)
     return false;
   formats_ = xproto::dri3Formats(c, root_, depth_);

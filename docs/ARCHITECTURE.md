@@ -93,10 +93,9 @@ KrakenWX/
 │   │       └── x11/           nested in an X server (development)
 │   └── x11/                   ── X11 session ──
 │       ├── connection/        xcb connection, required extensions, event dispatch
-│       ├── wm/                window management: redirect, frames, stacking, focus
-│       ├── composite/         Composite + Damage + DRI3 pixmap import into the scene
-│       ├── output/            RandR outputs, Present-based frame timing
-│       └── input/             XInput2 devices, key grabs, XKB, device properties
+│       ├── wm/                window management on xproto, Composite + Damage + DRI3 window content
+│       ├── output/            the overlay presented with Present, RandR monitors
+│       └── input/             XInput2 raw events, key grabs, XKB, device properties
 ├── tests/
 └── docs/
 ```
@@ -118,15 +117,16 @@ Rules:
 | Feature | Wayland session | X11 session |
 | --- | --- | --- |
 | Tearing | `DRM_MODE_PAGE_FLIP_ASYNC`, per fullscreen surface via tearing-control | Present `PresentOptionAsync`; fullscreen windows unredirected |
-| VRR | Connector `VRR_ENABLED`, engaged for fullscreen content | Unredirected fullscreen windows with `_VARIABLE_REFRESH` (driver-dependent) |
+| VRR | Connector `VRR_ENABLED`, engaged for fullscreen content | `_VARIABLE_REFRESH` on the overlay or an unredirected window (driver-dependent) |
 | HDR | PQ / BT.2020, `HDR_OUTPUT_METADATA`, `Colorspace`, `max bpc`, color-management-v1 | **Not available.** Xorg has no HDR output path. |
 | Gamma / night light | Colour-pipeline stage (CTM, `GAMMA_LUT`) | Colour-pipeline stage in the compositor's shaders |
 | Direct scanout | Overlay and primary planes | Unredirection of fullscreen windows |
-| Client buffers | dmabuf + linux-drm-syncobj | DRI3 `BuffersFromPixmap` dmabufs, SYNC fences |
+| Client buffers | dmabuf + linux-drm-syncobj | DRI3 `BuffersFromPixmap` dmabufs, implicit sync |
 
 Session-specific capabilities are functions on that session's output type, for example
 `wayland::Output::setPresentMode(Vsync | Async | Adaptive)` and `wayland::Output::setHdr()`,
-and `x11::Output::unredirect(window)`. Neither session has stubs for what it cannot do.
+and `x11::WindowManager::setRedirected(window, false)` and
+`x11::Output::setVariableRefresh()`. Neither session has stubs for what it cannot do.
 
 ## Modules
 
@@ -342,13 +342,28 @@ XRender. The test runs all of this against a KrakenWX compositor, with the displ
 socket and lock in the private runtime directory.
 
 ### x11 session
-`connection/` connects to Xorg and requires Composite, Damage, XFixes, Present, RandR,
-XInput2, DRI3, SYNC and Shape. `wm/` is the window manager (substructure redirect,
-ICCCM/EWMH via `xproto/`, stacking, focus). `composite/` redirects windows, tracks damage
-and imports window pixmaps as dmabufs through DRI3. The compositor draws into the
-Composite overlay window with the same renderers and scene. `output/` follows RandR and
-times frames with Present. `input/` uses XInput2 and XKB; device settings go through
-libinput's X device properties. To develop the X11 session, run it inside Xephyr.
+`connection/` connects to Xorg (by display name or over a socket) and requires Composite,
+Damage, XFixes, Present, RandR, XInput2, DRI3, SYNC, Shape and XKB. It reads events when
+the fd is readable and drains those xcb queued while waiting for replies before the loop
+sleeps.
+
+`wm/` is xproto's window-management core with compositing added. Every top-level window
+is redirected; a mapped window's pixmap is named and exported through DRI3 as a dmabuf
+the scene draws, renamed when the window is resized. Damage reports what the client drew.
+`setRedirected(window, false)` lets a fullscreen window reach the screen directly. Creation
+fails while another window manager or compositor runs.
+
+`output/` is the screen: the Composite overlay window, with an empty input shape so input
+reaches the windows below. Frames are presented with xproto's `PresentTarget` and timed
+by Present. RandR reports the screen size and its monitors.
+
+`input/` follows input the X server delivers to clients. XI2 raw events on the root report
+pointer motion (the position is queried once per batch) and buttons. XKB keeps the core
+keyboard's keymap and state current. Passive grabs take the keys the compositor binds,
+whatever the lock modifiers are. Device settings go through the devices' libinput
+properties, set only when the device has them with that type and length.
+
+The test runs all of this on a rootful Xwayland inside a KrakenWX compositor.
 
 ## Animation and effects
 
@@ -476,7 +491,7 @@ for custom effects at run time), pixman.
 Wayland session: wayland-server, wayland-client, wayland-protocols, wayland-scanner,
 libinput, libseat, libudev, xkbcommon, libdisplay-info, libxcvt, xcb (XWayland WM), Xwayland at
 run time. X11 session: xcb with composite, damage, xfixes, present, randr, xinput, dri3,
-sync, shape, xkb, icccm, ewmh, res, and xkbcommon-x11.
+sync, shape, xkb, and xkbcommon-x11.
 
 ## Migration in LunaDash
 

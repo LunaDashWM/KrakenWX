@@ -26,8 +26,8 @@ control, content type, cursor shape, security context,
 foreign toplevel list and management, workspaces, screen capture
 (ext image copy capture, wlr screencopy), background blur, DRM leases, libinput devices, session, output model, and DRM, headless, nested Wayland and nested X11
 backends; XWayland with its window manager and clipboard bridge; the X
-protocol module both sessions share; the X11 connection. The rest follows the migration order
-in that document.
+protocol module both sessions share; the X11 session's connection, composited window
+management, overlay output and input.
 
 ## Building
 
@@ -49,8 +49,8 @@ set.
 Dependencies so far: a C++20 compiler, CMake 3.22, pkg-config, libdrm, gbm, pixman, EGL
 with GLESv2, Vulkan and shaderc; wayland-server, libseat, libudev, libdisplay-info,
 libxcvt, libinput and xkbcommon for the Wayland session (wayland-client for its tests); xcb with the composite,
-damage, dri3, present, randr, shape, sync, xfixes, xinput and xkb extensions for the X11
-session.
+damage, dri3, present, randr, shape, sync, xfixes, xinput and xkb extensions and
+xkbcommon-x11 for the X11 session (Xwayland and xcb-xtest for its tests).
 
 ## License
 

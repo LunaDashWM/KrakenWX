@@ -1,7 +1,7 @@
 #include "krakenwx/wayland/backend/wayland/WaylandBackend.hpp"
 
 #include "krakenwx/core/Log.hpp"
-#include "wayland/backend/NestedDevice.hpp"
+#include "krakenwx/gfx/Device.hpp"
 
 #include "linux-dmabuf-v1-client-protocol.h"
 #include "presentation-time-client-protocol.h"
@@ -686,7 +686,7 @@ bool WaylandBackend::connect(const std::string &name) {
     logWarning("the host lacks wl_compositor, xdg_wm_base or linux-dmabuf");
     return false;
   }
-  device_ = openDevice(h.mainDevice);
+  device_ = gfx::Device::openRenderNode(h.mainDevice);
   if (!device_)
     return false;
   source_ = loop_.watch(wl_display_get_fd(h.display), EventLoop::Readable,

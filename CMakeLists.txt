@@ -254,12 +254,15 @@ endif()
 if(KRAKENWX_X11)
     pkg_check_modules(KRAKENWX_XCB REQUIRED IMPORTED_TARGET
         xcb xcb-composite xcb-damage xcb-dri3 xcb-present xcb-randr xcb-shape
-        xcb-sync xcb-xfixes xcb-xinput xcb-xkb)
+        xcb-sync xcb-xfixes xcb-xinput xcb-xkb xkbcommon xkbcommon-x11)
     add_library(krakenwx-x11
-        src/x11/connection/Connection.cpp)
+        src/x11/connection/Connection.cpp
+        src/x11/input/Input.cpp
+        src/x11/output/Output.cpp
+        src/x11/wm/WindowManager.cpp)
     add_library(KrakenWX::x11 ALIAS krakenwx-x11)
     target_link_libraries(krakenwx-x11
-        PUBLIC krakenwx-common PkgConfig::KRAKENWX_XCB
+        PUBLIC krakenwx-common krakenwx-xproto PkgConfig::KRAKENWX_XCB
         PRIVATE krakenwx-warnings)
 endif()
 

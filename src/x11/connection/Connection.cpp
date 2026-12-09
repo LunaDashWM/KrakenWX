@@ -52,13 +52,22 @@ xcb_screen_t *screenOf(xcb_connection_t *connection, int number) {
 std::unique_ptr<Connection> Connection::create(EventLoop &loop,
                                                const char *display) {
   int screenNumber = 0;
-  xcb_connection_t *native = xcb_connect(display, &screenNumber);
+  return open(loop, xcb_connect(display, &screenNumber), screenNumber);
+}
+
+std::unique_ptr<Connection> Connection::create(EventLoop &loop,
+                                               UniqueFd socket) {
+  return open(loop, xcb_connect_to_fd(socket.release(), nullptr), 0);
+}
+
+std::unique_ptr<Connection>
+Connection::open(EventLoop &loop, xcb_connection_t *native, int screenNumber) {
   if (xcb_connection_has_error(native)) {
     xcb_disconnect(native);
     return nullptr;
   }
   std::unique_ptr<Connection> connection(
-      new Connection(native, screenOf(native, screenNumber)));
+      new Connection(loop, native, screenOf(native, screenNumber)));
   if (!connection->screen_)
     return nullptr;
 
@@ -78,10 +87,14 @@ std::unique_ptr<Connection> Connection::create(EventLoop &loop,
   auto *raw = connection.get();
   connection->source_ =
       loop.watch(xcb_get_file_descriptor(native), EventLoop::Readable,
-                 [raw](std::uint32_t) { raw->readEvents(); });
+                 [raw](std::uint32_t) { raw->readEvents(false); });
   if (!connection->source_)
     return nullptr;
-  connection->flush_ = loop.beforeWait.connect([native] { xcb_flush(native); });
+  // Events read while waiting for a reply are only queued.
+  connection->flush_ = loop.beforeWait.connect([raw] {
+    raw->readEvents(true);
+    xcb_flush(raw->connection_);
+  });
   return connection;
 }
 
@@ -91,8 +104,10 @@ Connection::~Connection() {
   xcb_disconnect(connection_);
 }
 
-void Connection::readEvents() {
-  while (xcb_generic_event_t *next = xcb_poll_for_event(connection_)) {
+void Connection::readEvents(bool queuedOnly) {
+  while (xcb_generic_event_t *next =
+             queuedOnly ? xcb_poll_for_queued_event(connection_)
+                        : xcb_poll_for_event(connection_)) {
     event.emit(*next);
     std::free(next);
   }

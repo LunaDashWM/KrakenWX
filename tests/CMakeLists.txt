@@ -60,3 +60,9 @@ endif()
 if(KRAKENWX_X11)
     krakenwx_test(X11ConnectionTest KrakenWX::x11)
 endif()
+
+# The X11 session runs on a rootful Xwayland in a KrakenWX host.
+if(KRAKENWX_X11 AND KRAKENWX_WAYLAND)
+    krakenwx_test(X11SessionTest KrakenWX::x11 KrakenWX::wayland PkgConfig::KRAKENWX_DRM
+        PkgConfig::KRAKENWX_XTEST PkgConfig::KRAKENWX_XKB)
+endif()

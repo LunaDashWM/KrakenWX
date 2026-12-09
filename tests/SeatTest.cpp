@@ -188,10 +188,16 @@ int main() {
 
     client.roundtrip();
     KWX_CHECK(s.keyboardLeaves == 1);
+    // Another keyboard types: its keymap, then the seat's again.
+    KWX_CHECK(s.keymap.find("qwertz") != std::string::npos);
+    steps.reached(3);
+    client.roundtrip();
+    KWX_CHECK(s.keymap.find("qwertz") == std::string::npos);
     client.disconnect();
     steps.finished = true;
   });
 
+  Keyboard german;
   steps.serve(*loop, [&](int step) {
     switch (step) {
     case 1: {
@@ -225,6 +231,12 @@ int main() {
                 cursors[0].hotspotX == 3);
       KWX_CHECK(std::string(surfaces[1]->roleName()) == "wl_pointer");
       seat->setKeyboardFocus(nullptr);
+      KWX_CHECK(german.setKeymap({"evdev", "pc105", "de", "", ""}));
+      seat->setActiveKeyboard(&german);
+      KWX_CHECK(&seat->activeKeyboard() == &german);
+      break;
+    case 3:
+      seat->setActiveKeyboard(nullptr);
       break;
     }
   });

@@ -277,17 +277,7 @@ Seat::Seat(wl_display *display, std::string name)
   wl_list_init(&pointers_);
   wl_list_init(&keyboards_);
   wl_list_init(&touches_);
-  keymapChanged_ = keyboard_.keymapChanged.connect([this] {
-    wl_resource *keyboard;
-    wl_resource_for_each(keyboard, &keyboards_) sendKeymap(keyboard);
-  });
-  modifiersChanged_ = keyboard_.modifiersChanged.connect([this] {
-    if (!keyboardFocus_)
-      return;
-    const std::uint32_t serial = nextSerial();
-    forClient(&keyboards_, keyboardFocus_->client(),
-              [&](wl_resource *k) { sendModifiers(k, serial); });
-  });
+  watchActiveKeyboard();
   repeatInfoChanged_ = keyboard_.repeatInfoChanged.connect([this] {
     wl_resource *keyboard;
     wl_resource_for_each(keyboard, &keyboards_) sendRepeatInfo(keyboard);
@@ -354,13 +344,49 @@ void Seat::setRepeatInfo(int rate, int delay) {
   keyboard_.repeatInfoChanged.emit();
 }
 
+void Seat::watchActiveKeyboard() {
+  Keyboard &active = active_ ? *active_ : keyboard_;
+  keymapChanged_ = active.keymapChanged.connect([this] { resendKeymap(); });
+  modifiersChanged_ =
+      active.modifiersChanged.connect([this] { resendModifiers(); });
+}
+
+void Seat::resendKeymap() {
+  wl_resource *keyboard;
+  wl_resource_for_each(keyboard, &keyboards_) sendKeymap(keyboard);
+}
+
+void Seat::resendModifiers() {
+  if (!keyboardFocus_)
+    return;
+  const std::uint32_t serial = nextSerial();
+  forClient(&keyboards_, keyboardFocus_->client(),
+            [&](wl_resource *k) { sendModifiers(k, serial); });
+}
+
+void Seat::setActiveKeyboard(Keyboard *keyboard) {
+  if (keyboard == &keyboard_)
+    keyboard = nullptr;
+  if (keyboard == active_)
+    return;
+  const bool sameKeymap =
+      activeKeyboard().keymapFd() ==
+      (keyboard ? keyboard->keymapFd() : keyboard_.keymapFd());
+  active_ = keyboard;
+  watchActiveKeyboard();
+  if (!sameKeymap)
+    resendKeymap();
+  resendModifiers();
+}
+
 void Seat::sendKeymap(wl_resource *keyboard) const {
   wl_keyboard_send_keymap(keyboard, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1,
-                          keyboard_.keymapFd(), keyboard_.keymapSize());
+                          activeKeyboard().keymapFd(),
+                          activeKeyboard().keymapSize());
 }
 
 void Seat::sendModifiers(wl_resource *keyboard, std::uint32_t serial) const {
-  const Modifiers &m = keyboard_.modifiers();
+  const Modifiers &m = activeKeyboard().modifiers();
   wl_keyboard_send_modifiers(keyboard, serial, m.depressed, m.latched, m.locked,
                              m.group);
 }
@@ -375,7 +401,7 @@ void Seat::sendRepeatInfo(wl_resource *keyboard) const {
 void Seat::sendEnter(wl_resource *keyboard, std::uint32_t serial) const {
   wl_array keys;
   wl_array_init(&keys);
-  for (const std::uint32_t key : keyboard_.pressed())
+  for (const std::uint32_t key : activeKeyboard().pressed())
     *static_cast<std::uint32_t *>(wl_array_add(&keys, sizeof key)) = key;
   wl_keyboard_send_enter(keyboard, serial, keyboardFocus_->resource(), &keys);
   wl_array_release(&keys);

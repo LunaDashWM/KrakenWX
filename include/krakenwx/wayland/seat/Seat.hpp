@@ -163,6 +163,13 @@ public:
   void setCapabilities(std::uint32_t capabilities);
   Keyboard &keyboard() { return keyboard_; }
   void setRepeatInfo(int rate, int delay);
+  // The keyboard whose keymap, modifiers and held keys clients get: a
+  // virtual keyboard's while it types, nullptr for the seat's own. Set it
+  // back before that keyboard goes.
+  void setActiveKeyboard(Keyboard *keyboard);
+  const Keyboard &activeKeyboard() const {
+    return active_ ? *active_ : keyboard_;
+  }
 
   // Keyboard.
   Surface *keyboardFocus() const { return keyboardFocus_; }
@@ -237,6 +244,9 @@ private:
   void sendModifiers(wl_resource *keyboard, std::uint32_t serial) const;
   void sendRepeatInfo(wl_resource *keyboard) const;
   void sendEnter(wl_resource *keyboard, std::uint32_t serial) const;
+  void watchActiveKeyboard();
+  void resendKeymap();
+  void resendModifiers();
 
   struct TouchPoint {
     std::int32_t id;
@@ -249,6 +259,7 @@ private:
   std::string name_;
   std::uint32_t capabilities_ = 0;
   Keyboard keyboard_;
+  Keyboard *active_ = nullptr;
   // Resources by kind, linked through wl_resource_get_link().
   wl_list seats_;
   wl_list pointers_;

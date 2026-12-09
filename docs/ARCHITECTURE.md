@@ -244,7 +244,8 @@ text field of the keyboard focus talks to the seat's one input method, a second 
 method is told it is unavailable, popups get the field's cursor rectangle, and a keyboard
 grab gets the seat's keymap, repeat info and modifiers; the compositor sends keys to
 `keyboardGrab()` while there is one. A virtual keyboard has a `Keyboard` of its own
-compiled from the client's keymap.
+compiled from the client's keymap; while it types, `Seat::setActiveKeyboard` gives clients
+its keymap, modifiers and held keys.
 
 A surface commit can be held back: `Surface::lockPending()` locks the commit being
 validated and `unlock()` lets it go; later commits queue behind it and apply in order.

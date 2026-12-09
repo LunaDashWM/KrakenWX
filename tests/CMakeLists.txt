@@ -32,6 +32,8 @@ if(KRAKENWX_WAYLAND)
         PkgConfig::KRAKENWX_WAYLAND_CLIENT)
     krakenwx_test(WaylandOutputGlobalTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM
         PkgConfig::KRAKENWX_WAYLAND_CLIENT)
+    krakenwx_test(SeatTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM
+        PkgConfig::KRAKENWX_WAYLAND_CLIENT PkgConfig::KRAKENWX_XKB)
 endif()
 
 if(KRAKENWX_X11)

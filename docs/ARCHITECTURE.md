@@ -197,6 +197,12 @@ commits: the compositor says which output a frame showing the surface went to
 (`submitted`) and passes that output's `Presentation` on (`presented`); content replaced
 before it was shown is discarded. Fractional scale sends `Surface::preferredScale()` as
 is, and wl_surface gets it rounded up.
+`Seat` (wl_seat v9) keeps the protocol consistent while the compositor decides focus
+and routing: enter/leave pairs, held keys on enter, modifiers after keymap and layout
+changes, wheel steps in 120ths with older clients' discrete fallback, touch frames, and
+a ring of recent press serials that move, resize and popup grabs are checked against.
+`Keyboard` owns the xkb keymap (shared with clients as a sealed memfd) and state, and
+returns the keysyms a key makes with the modifiers held before it, for bindings.
 `output/` applies `OutputState` atomically (test, then commit) and schedules frames in
 three present modes: vsync, async (tearing) and adaptive (VRR).
 `predictPresentation()` gives the vblank a frame committed now will reach, which is the

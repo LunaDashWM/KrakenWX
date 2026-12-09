@@ -114,6 +114,7 @@ if(KRAKENWX_WAYLAND)
     pkg_check_modules(KRAKENWX_WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)
     pkg_check_modules(KRAKENWX_SESSION REQUIRED IMPORTED_TARGET
             libseat libudev libdisplay-info libxcvt)
+    pkg_check_modules(KRAKENWX_XKB REQUIRED IMPORTED_TARGET xkbcommon)
     pkg_get_variable(KRAKENWX_PROTOCOLS_DIR wayland-protocols pkgdatadir)
     find_program(KRAKENWX_WAYLAND_SCANNER wayland-scanner REQUIRED)
     set(KRAKENWX_PROTOCOLS_OUT "${CMAKE_CURRENT_BINARY_DIR}/protocols")
@@ -142,6 +143,7 @@ if(KRAKENWX_WAYLAND)
         src/wayland/backend/drm/Kms.cpp
         src/wayland/backend/headless/Headless.cpp
         src/wayland/output/Output.cpp
+        src/wayland/seat/Seat.cpp
         src/wayland/server/ClientBuffer.cpp
         src/wayland/server/Display.cpp
         src/wayland/server/Surface.cpp
@@ -166,7 +168,8 @@ if(KRAKENWX_WAYLAND)
         unstable/xdg-output/xdg-output-unstable-v1.xml)
     target_link_libraries(krakenwx-wayland
         PUBLIC krakenwx-common PkgConfig::KRAKENWX_WAYLAND_SERVER
-        PRIVATE krakenwx-warnings PkgConfig::KRAKENWX_DRM PkgConfig::KRAKENWX_SESSION)
+        PRIVATE krakenwx-warnings PkgConfig::KRAKENWX_DRM PkgConfig::KRAKENWX_SESSION
+        PkgConfig::KRAKENWX_XKB)
 endif()
 
 if(KRAKENWX_X11)

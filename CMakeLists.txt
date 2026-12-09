@@ -92,6 +92,7 @@ add_library(krakenwx-common
     src/render/gles/Renderer.cpp
     src/render/vulkan/Renderer.cpp
     src/scene/Effects.cpp
+    src/scene/Graphics.cpp
     src/scene/Node.cpp
     src/scene/Painter.cpp
     src/scene/Scene.cpp
@@ -166,6 +167,7 @@ if(KRAKENWX_WAYLAND)
         src/wayland/backend/wayland/WaylandBackend.cpp
         src/wayland/backend/x11/X11Backend.cpp
         src/wayland/output/Output.cpp
+        src/wayland/output/SceneOutput.cpp
         src/wayland/input/Input.cpp
         src/wayland/seat/CursorShape.cpp
         src/wayland/seat/DataDevice.cpp

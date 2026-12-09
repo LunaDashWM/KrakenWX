@@ -507,4 +507,18 @@ void Snapshot::copy(const Node &source, Tree &into) {
   nodes_.push_back(std::move(node));
 }
 
+void BufferNode::requestFrame() const {
+  Scene *owner = scene();
+  if (!owner || !shown())
+    return;
+  const Mat4 toLayout = layoutMatrix();
+  for (Output *output : owner->outputs()) {
+    const Rect area =
+        project((output->layoutToBuffer() * toLayout).plane(), bounds());
+    if (!area.intersected(Rect(0, 0, output->width(), output->height()))
+             .isEmpty())
+      output->frameNeeded.emit();
+  }
+}
+
 } // namespace kwx::scene

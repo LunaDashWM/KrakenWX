@@ -66,6 +66,9 @@ void SurfaceTree::update() {
   if (state.fields & SurfaceState::InputField)
     node_.setInputRegion(state.input);
   restack();
+  // Nothing may have changed on screen, yet the client waits for a frame.
+  if (!wl_list_empty(&surface.current().frameCallbacks))
+    node_.requestFrame();
 }
 
 void SurfaceTree::restack() {

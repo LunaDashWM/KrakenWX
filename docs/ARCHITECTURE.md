@@ -131,8 +131,10 @@ and `x11::WindowManager::setRedirected(window, false)` and
 ## Modules
 
 ### core
-`EventLoop` is an epoll loop with fd sources, timers and a before-wait hook. The Wayland
-session plugs `wl_event_loop`'s fd into it; the X11 session plugs in the xcb fd.
+`EventLoop` is an epoll loop with fd sources, one-shot timers (timerfd, armed at a
+monotonic time or after a delay) and a before-wait hook; its own fd lets another loop
+(GLib's) poll it. The Wayland session plugs `wl_event_loop`'s fd into it; the X11 session
+plugs in the xcb fd.
 `Signal<Args...>` replaces `wl_signal`/`wl_listener` in the public API: typed, RAII
 disconnect, safe against disconnects during emission. Also: geometry types, logging,
 the stall trace and `LoopTask`.
@@ -169,7 +171,9 @@ dmabuf covers the output texel for texel. `Painter<Renderer>` paints outputs wit
 renderer: it culls what opaque nodes hide, renders trees that need it (group opacity over
 several leaves, rounded or non-rectilinear clips, or `setLayer`) into cached layers that
 repaint only their damage, composes in FP16 linear light when the output has an encoding,
-and captures any subtree into a thumbnail. `Snapshot` copies a subtree keeping its buffers
+and captures any subtree into a thumbnail. `Graphics` is a renderer and its painter with the API (GLES or
+Vulkan) chosen at run time. `BufferNode::requestFrame` asks the outputs showing a node for
+a frame when nothing changed, for clients that wait on a frame callback. `Snapshot` copies a subtree keeping its buffers
 locked. `Scene::nodeAt` hit-tests through transforms and clips. `SurfaceTree` (a surface
 and its subsurfaces) comes with the Wayland server.
 
@@ -274,7 +278,11 @@ tools and pads.
 `output/` applies `OutputState` atomically (test, then commit) and schedules frames in
 three present modes: vsync, async (tearing) and adaptive (VRR).
 `predictPresentation()` gives the vblank a frame committed now will reach, which is the
-time animations are evaluated at. `seat/` and `input/`
+time animations are evaluated at. `SceneOutput` shows a scene on an output: it picks
+a format both the renderer and the plane take, renders into a swapchain when the scene
+changed there (only frame callbacks go out otherwise), commits the frame with its fence,
+and applies a mode, scale, transform and layout position as one test-then-commit.
+`seat/` and `input/`
 implement one seat with LunaDash's focus model on libinput and xkbcommon, with typed
 device configuration (accel profile and speed, tap, natural scroll, disable-while-typing).
 `session/` holds the seat (libseat: logind, seatd or direct), opens device nodes through

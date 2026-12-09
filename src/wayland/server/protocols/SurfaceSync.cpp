@@ -9,8 +9,6 @@
 #include "fifo-v1-protocol.h"
 #include "linux-drm-syncobj-v1-protocol.h"
 
-#include <sys/timerfd.h>
-
 #include <algorithm>
 #include <deque>
 #include <list>
@@ -233,29 +231,25 @@ struct CommitTimer : SurfaceExtension<CommitTimer> {
     if (std::tie(when.tv_sec, when.tv_nsec) <=
         std::tie(now.tv_sec, now.tv_nsec))
       return;
-    UniqueFd fd(timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK));
-    const itimerspec spec{{}, when};
-    if (!fd || timerfd_settime(fd.get(), TFD_TIMER_ABSTIME, &spec, nullptr))
-      return;
     const std::uint64_t id = surface_->lockPending();
-    Timer &timer = timers[id];
-    timer.source =
-        loop.watch(fd.get(), EventLoop::Readable, [this, id](std::uint32_t) {
-          CommitTimer *self = this;
-          const std::uint64_t lock = id;
-          self->timers.erase(lock);
-          self->surface_->unlock(lock);
-        });
-    timer.fd = std::move(fd);
+    auto timer = loop.timer([this, id] {
+      CommitTimer *self = this;
+      const std::uint64_t lock = id;
+      self->timers.erase(lock);
+      self->surface_->unlock(lock);
+    });
+    if (!timer) {
+      surface_->unlock(id);
+      return;
+    }
+    timer->armAt(std::chrono::seconds(when.tv_sec) +
+                 std::chrono::nanoseconds(when.tv_nsec));
+    timers[id] = std::move(timer);
   }
 
-  struct Timer {
-    UniqueFd fd;
-    std::unique_ptr<EventLoop::Source> source;
-  };
   EventLoop &loop;
   std::optional<timespec> target;
-  std::unordered_map<std::uint64_t, Timer> timers;
+  std::unordered_map<std::uint64_t, std::unique_ptr<EventLoop::Timer>> timers;
   Signal<const SurfaceState &, bool &>::Connection validating;
 };
 

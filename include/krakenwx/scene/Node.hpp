@@ -193,6 +193,10 @@ public:
   // Pixels to upload before the next draw (pixel buffers only).
   Region &pendingUpload() { return pendingUpload_; }
 
+  // Asks the outputs it shows on for a frame though nothing changed (a client
+  // waits for a frame callback).
+  void requestFrame() const;
+
   // After a frame showing it on `output` was submitted; clients get frame
   // callbacks from it.
   Signal<Output &> frameDone;

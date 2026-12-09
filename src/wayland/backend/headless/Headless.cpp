@@ -1,8 +1,5 @@
 #include "krakenwx/wayland/backend/headless/Headless.hpp"
 
-#include <sys/timerfd.h>
-
-#include <ctime>
 #include <string>
 
 namespace kwx::wayland::headless {
@@ -11,8 +8,7 @@ namespace kwx::wayland::headless {
 class Output final : public wayland::Output {
 public:
   Output(EventLoop &loop, int number, const Mode &mode, gfx::FormatSet formats)
-      : loop_(loop),
-        timer_(timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC)) {
+      : loop_(loop), timer_(loop.timer([this] { tick(); })) {
     name_ = "HEADLESS-" + std::to_string(number);
     description_ = "Headless output " + std::to_string(number);
     make_ = "KrakenWX";
@@ -25,8 +21,6 @@ public:
     capabilities_.hdr = true;
     capabilities_.gamma = true;
     capabilities_.colorMatrix = true;
-    timerSource_ = loop_.watch(timer_.get(), EventLoop::Readable,
-                               [this](std::uint32_t) { tick(); });
   }
 
   ~Output() override { destroying.emit(); }
@@ -89,19 +83,10 @@ private:
         grid_ = now;
       at = grid_ + ((now - grid_) / period() + 1) * period();
     }
-    const auto ns = at.time_since_epoch().count();
-    itimerspec spec{};
-    spec.it_value.tv_sec = static_cast<time_t>(ns / 1'000'000'000);
-    spec.it_value.tv_nsec = static_cast<long>(ns % 1'000'000'000);
-    if (spec.it_value.tv_sec == 0 && spec.it_value.tv_nsec == 0)
-      spec.it_value.tv_nsec = 1;
-    timerfd_settime(timer_.get(), TFD_TIMER_ABSTIME, &spec, nullptr);
+    timer_->armAt(at.time_since_epoch());
   }
 
   void tick() {
-    std::uint64_t expirations = 0;
-    if (read(timer_.get(), &expirations, sizeof expirations) < 0)
-      return;
     if (pending_ && !fenceSource_) {
       shown_ = std::move(pending_);
       pending_.reset();
@@ -122,8 +107,7 @@ private:
   }
 
   EventLoop &loop_;
-  UniqueFd timer_;
-  std::unique_ptr<EventLoop::Source> timerSource_;
+  std::unique_ptr<EventLoop::Timer> timer_;
   std::unique_ptr<EventLoop::Source> fenceSource_;
   UniqueFd fence_;
   gfx::BufferLock pending_;

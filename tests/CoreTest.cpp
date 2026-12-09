@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 
+#include <poll.h>
 #include <unistd.h>
 
 using namespace kwx;
@@ -82,7 +83,35 @@ static void eventLoop() {
   KWX_CHECK(worked && !task);
 }
 
+static void timers() {
+  auto loop = EventLoop::create();
+  int fired = 0;
+  std::unique_ptr<EventLoop::Timer> timer;
+  timer = loop->timer([&] { ++fired; });
+  KWX_CHECK(timer && !timer->armed());
+  timer->armAfter(std::chrono::milliseconds(5));
+  KWX_CHECK(timer->armed());
+  while (!fired)
+    KWX_CHECK(loop->dispatch(1000));
+  KWX_CHECK(fired == 1 && !timer->armed());
+  // Once per arming; disarmed it stays quiet.
+  timer->armAfter(std::chrono::milliseconds(1));
+  timer->disarm();
+  KWX_CHECK(loop->dispatch(20) && fired == 1);
+  // A time already passed fires at once; the handler may destroy its timer.
+  auto gone = loop->timer([&] { timer.reset(); });
+  gone->armAt(std::chrono::nanoseconds(1));
+  timer->armAt(std::chrono::nanoseconds(1));
+  while (timer)
+    KWX_CHECK(loop->dispatch(1000));
+  // The loop's fd is readable while something waits.
+  pollfd ready{loop->fd(), POLLIN, 0};
+  gone->armAfter(std::chrono::milliseconds(1));
+  KWX_CHECK(poll(&ready, 1, 1000) == 1);
+}
+
 int main() {
   signals();
   eventLoop();
+  timers();
 }

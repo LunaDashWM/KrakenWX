@@ -1,9 +1,12 @@
 #include "krakenwx/core/EventLoop.hpp"
 #include "krakenwx/core/StallTrace.hpp"
 
+#include <algorithm>
 #include <cerrno>
+#include <ctime>
 #include <utility>
 
+#include <sys/timerfd.h>
 #include <unistd.h>
 
 namespace kwx {
@@ -44,11 +47,61 @@ EventLoop::watch(int fd, std::uint32_t events, Handler handler) {
   return source;
 }
 
+std::unique_ptr<EventLoop::Timer>
+EventLoop::timer(std::function<void()> handler) {
+  UniqueFd fd(timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC));
+  if (!fd)
+    return nullptr;
+  std::unique_ptr<Timer> timer(
+      new Timer(*this, std::move(fd), std::move(handler)));
+  if (!timer->source_)
+    return nullptr;
+  return timer;
+}
+
+EventLoop::Timer::Timer(EventLoop &loop, UniqueFd fd,
+                        std::function<void()> handler)
+    : fd_(std::move(fd)), handler_(std::move(handler)) {
+  source_ = loop.watch(fd_.get(), Readable, [this](std::uint32_t) {
+    std::uint64_t expirations = 0;
+    if (read(fd_.get(), &expirations, sizeof expirations) < 0 || !armed_)
+      return;
+    armed_ = false;
+    // Copied: the handler may destroy the timer.
+    auto handler = handler_;
+    handler();
+  });
+}
+
+EventLoop::Timer::~Timer() = default;
+
+void EventLoop::Timer::armAt(std::chrono::nanoseconds time) {
+  // Zero would disarm.
+  const auto ns = std::max<std::int64_t>(time.count(), 1);
+  itimerspec spec{};
+  spec.it_value.tv_sec = static_cast<time_t>(ns / 1'000'000'000);
+  spec.it_value.tv_nsec = static_cast<long>(ns % 1'000'000'000);
+  armed_ = timerfd_settime(fd_.get(), TFD_TIMER_ABSTIME, &spec, nullptr) == 0;
+}
+
+void EventLoop::Timer::armAfter(std::chrono::nanoseconds delay) {
+  timespec now{};
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  armAt(std::chrono::seconds(now.tv_sec) +
+        std::chrono::nanoseconds(now.tv_nsec) +
+        std::max(delay, std::chrono::nanoseconds(0)));
+}
+
+void EventLoop::Timer::disarm() {
+  const itimerspec spec{};
+  timerfd_settime(fd_.get(), 0, &spec, nullptr);
+  armed_ = false;
+}
+
 bool EventLoop::dispatch(int timeoutMs) {
   beforeWait.emit();
-  const int count =
-      epoll_wait(epollFd_, ready_.data(), static_cast<int>(ready_.size()),
-                 timeoutMs);
+  const int count = epoll_wait(epollFd_, ready_.data(),
+                               static_cast<int>(ready_.size()), timeoutMs);
   if (count < 0)
     return errno == EINTR;
   readyCount_ = count;

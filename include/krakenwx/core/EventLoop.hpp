@@ -1,8 +1,10 @@
 #pragma once
 
 #include "krakenwx/core/Signal.hpp"
+#include "krakenwx/core/UniqueFd.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -38,6 +40,30 @@ public:
     Handler handler_;
   };
 
+  // Runs its handler once each time it is armed and its time comes.
+  class Timer {
+  public:
+    ~Timer();
+    Timer(const Timer &) = delete;
+    Timer &operator=(const Timer &) = delete;
+
+    // At `time` on CLOCK_MONOTONIC (from its epoch); a time passed fires at
+    // the next dispatch.
+    void armAt(std::chrono::nanoseconds time);
+    void armAfter(std::chrono::nanoseconds delay);
+    void disarm();
+    bool armed() const { return armed_; }
+
+  private:
+    friend EventLoop;
+    Timer(EventLoop &loop, UniqueFd fd, std::function<void()> handler);
+
+    UniqueFd fd_;
+    std::function<void()> handler_;
+    std::unique_ptr<Source> source_;
+    bool armed_ = false;
+  };
+
   static std::unique_ptr<EventLoop> create();
   ~EventLoop();
   EventLoop(const EventLoop &) = delete;
@@ -45,6 +71,11 @@ public:
 
   [[nodiscard]] std::unique_ptr<Source> watch(int fd, std::uint32_t events,
                                               Handler handler);
+  // nullptr when the system has no timer to give.
+  [[nodiscard]] std::unique_ptr<Timer> timer(std::function<void()> handler);
+  // Readable when the loop has something to dispatch: for embedding it in
+  // another loop.
+  int fd() const { return epollFd_; }
 
   // Waits up to timeoutMs (-1: no limit) and runs the handlers of ready fds.
   bool dispatch(int timeoutMs);

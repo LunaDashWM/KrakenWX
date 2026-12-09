@@ -51,6 +51,7 @@ if(KRAKENWX_WAYLAND)
         PkgConfig::KRAKENWX_WAYLAND_CLIENT)
     krakenwx_test(DrmLeaseTest KrakenWX::wayland PkgConfig::KRAKENWX_WAYLAND_CLIENT)
     krakenwx_test(NestedWaylandTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM)
+    krakenwx_test(SceneOutputTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM)
     pkg_check_modules(KRAKENWX_XTEST REQUIRED IMPORTED_TARGET xcb xcb-xtest)
     krakenwx_test(NestedX11Test KrakenWX::wayland PkgConfig::KRAKENWX_DRM
         PkgConfig::KRAKENWX_XTEST)

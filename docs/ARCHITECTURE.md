@@ -315,6 +315,11 @@ _NET_WM_ICON) take a reply of any type and give the empty value for a missing or
 malformed one. `WindowManager.hpp` holds what both window managers do the same way:
 becoming the window manager (substructure redirect, WM_S0, _NET_WM_CM_S0,
 _NET_SUPPORTED), WM_STATE, WM_PROTOCOLS messages and _NET_WM_MOVERESIZE directions.
+`Window` and `WindowManager` are the window-management core both sessions run. It tracks
+the root's top-level windows (adopting those already there), reads their ICCCM/EWMH
+state, and turns client messages into requests. It writes WM_STATE, _NET_WM_STATE,
+_NET_ACTIVE_WINDOW and the client lists, and it keeps focus. A session subclasses both:
+it makes its own windows, adds its own messages, and feeds events from its connection.
 
 ### XWayland
 `XWayland` locks a display (`/tmp/.XN-lock`), listens on its socket (and the abstract one),
@@ -323,11 +328,8 @@ at the first X client, and again after it exits. Its Wayland connection is a soc
 handed over as WAYLAND_SOCKET. Only that client sees `xwayland_shell_v1` (through
 `Display::setGlobalOwner`), whose serials pair each X window with its wl_surface;
 Xwayland older than 23.1 (WL_SURFACE_ID) is not supported. The window manager (`Xwm`) is
-an xcb client on the `-wm` socket. It redirects the root's subwindows. It reads ICCCM/EWMH
-state into `XWaylandSurface` and turns client messages into requests: configure, move,
-resize, maximize, fullscreen, minimize and activate. It writes back WM_STATE,
-_NET_WM_STATE, _NET_ACTIVE_WINDOW and the client lists. It keeps a client from taking
-focus from another process. A surface is mapped while its X window is mapped and its
+the xproto core on the `-wm` socket. It redirects the root's subwindows, and its
+`XWaylandSurface` adds the wl_surface to xproto's `Window`. A surface is mapped while its X window is mapped and its
 wl_surface has a buffer. The clipboard and primary selection are bridged with the seat
 both ways: X targets become MIME types, and transfers stream through pipes, with INCR
 for large data. Drag and drop is not bridged yet. The root cursor is set through

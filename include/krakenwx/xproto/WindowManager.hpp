@@ -1,11 +1,15 @@
 #pragma once
 
 #include "krakenwx/xproto/Atoms.hpp"
+#include "krakenwx/xproto/Window.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
+#include <unordered_map>
+#include <vector>
 
 namespace kwx::xproto {
 
@@ -42,5 +46,75 @@ void setWindows(xcb_connection_t *connection, xcb_window_t window,
 // A WM_PROTOCOLS message (WM_DELETE_WINDOW, WM_TAKE_FOCUS).
 void sendProtocol(xcb_connection_t *connection, const Atoms &atoms,
                   xcb_window_t window, Atom protocol, xcb_timestamp_t time);
+
+// The window-management core both sessions share: it tracks the root's
+// top-level windows and keeps ICCCM and EWMH (state, focus, client lists).
+// A session makes its own windows and feeds events from its connection.
+class WindowManager {
+public:
+  virtual ~WindowManager();
+  WindowManager(const WindowManager &) = delete;
+  WindowManager &operator=(const WindowManager &) = delete;
+
+  xcb_connection_t *connection() const { return c_; }
+  const Atoms &atoms() const { return atoms_; }
+  xcb_window_t root() const { return root_; }
+  // The window manager's own window: selections, _NET_SUPPORTING_WM_CHECK.
+  xcb_window_t wmWindow() const { return wmWindow_; }
+  Window *find(xcb_window_t window) const;
+  // Every top-level window, in no order.
+  std::vector<Window *> windows() const;
+  Window *focused() const { return focused_; }
+  // PropertyNotify for `window` too (a selection requestor), keeping what
+  // the window manager selects on it.
+  void watchProperties(xcb_window_t window);
+
+  // Feeds an event; false when it is not about window management.
+  bool handle(const xcb_generic_event_t *event);
+
+protected:
+  explicit WindowManager(xcb_connection_t *connection);
+  // Takes over the root as `name`; false when another window manager runs.
+  bool manage(std::string_view name);
+  // Lets every window go; a session's destructor calls it while its own
+  // hooks still work.
+  void releaseWindows();
+
+  virtual std::unique_ptr<Window> createWindow(xcb_window_t window, int x,
+                                               int y, int width, int height,
+                                               bool overrideRedirect) = 0;
+  // After its properties were read / before it goes.
+  virtual void windowAdded(Window &) {}
+  virtual void windowRemoved(Window &) {}
+  // Messages the core does not know; true when taken.
+  virtual bool clientMessage(Window &, const xcb_client_message_event_t &) {
+    return false;
+  }
+
+private:
+  friend Window;
+  void created(xcb_window_t window, int x, int y, int width, int height,
+               bool overrideRedirect);
+  void destroyed(xcb_window_t window);
+  void readProperties(Window &window,
+                      std::initializer_list<xcb_atom_t> properties);
+  void apply(Window &window, xcb_atom_t property,
+             const xcb_get_property_reply_t *reply);
+  void message(const xcb_client_message_event_t &event);
+  void focusIn(const xcb_focus_in_event_t &event);
+  void focus(Window *window);
+  void setViewable(Window &window, bool viewable);
+  void writeClientLists();
+
+  xcb_connection_t *c_;
+  Atoms atoms_;
+  xcb_window_t root_ = 0;
+  xcb_window_t wmWindow_ = 0;
+  std::unordered_map<xcb_window_t, std::unique_ptr<Window>> windows_;
+  // Managed windows, oldest first and bottom to top.
+  std::vector<xcb_window_t> clients_;
+  std::vector<xcb_window_t> stacking_;
+  Window *focused_ = nullptr;
+};
 
 } // namespace kwx::xproto

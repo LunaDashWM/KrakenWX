@@ -116,6 +116,7 @@ if(KRAKENWX_WAYLAND OR KRAKENWX_X11)
     add_library(krakenwx-xproto
         src/xproto/Atoms.cpp
         src/xproto/Properties.cpp
+        src/xproto/Window.cpp
         src/xproto/WindowManager.cpp)
     add_library(KrakenWX::xproto ALIAS krakenwx-xproto)
     target_link_libraries(krakenwx-xproto

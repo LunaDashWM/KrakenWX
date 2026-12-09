@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <unordered_map>
 
 struct wl_client;
 struct wl_display;
@@ -33,14 +34,19 @@ public:
   using GlobalFilter =
       std::function<bool(const wl_client *client, const wl_global *global)>;
   void setGlobalFilter(GlobalFilter filter);
+  // Only `client` sees `global` (XWayland's shell), whatever the filter says;
+  // a null client lifts that.
+  void setGlobalOwner(const wl_global *global, const wl_client *client);
 
 private:
+  void updateFilter();
   Display(EventLoop &loop, wl_display *display)
       : loop_(loop), display_(display) {}
 
   EventLoop &loop_;
   wl_display *display_;
   GlobalFilter filter_;
+  std::unordered_map<const wl_global *, const wl_client *> owners_;
   std::unique_ptr<EventLoop::Source> source_;
   Signal<>::Connection flush_;
 };

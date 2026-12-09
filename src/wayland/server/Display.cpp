@@ -41,13 +41,31 @@ wl_client *Display::addClient(UniqueFd fd) {
 
 void Display::setGlobalFilter(GlobalFilter filter) {
   filter_ = std::move(filter);
+  updateFilter();
+}
+
+void Display::setGlobalOwner(const wl_global *global, const wl_client *client) {
+  if (client)
+    owners_[global] = client;
+  else
+    owners_.erase(global);
+  updateFilter();
+}
+
+void Display::updateFilter() {
+  if (!filter_ && owners_.empty()) {
+    wl_display_set_global_filter(display_, nullptr, nullptr);
+    return;
+  }
   wl_display_set_global_filter(
       display_,
-      filter_ ? +[](const wl_client *client, const wl_global *global,
-                    void *data) {
-        return static_cast<Display *>(data)->filter_(client, global);
-      }
-              : nullptr,
+      [](const wl_client *client, const wl_global *global, void *data) {
+        const auto *self = static_cast<const Display *>(data);
+        if (const auto it = self->owners_.find(global);
+            it != self->owners_.end())
+          return it->second == client;
+        return !self->filter_ || self->filter_(client, global);
+      },
       this);
 }
 

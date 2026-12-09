@@ -77,7 +77,7 @@ KrakenWX/
 │   ├── scene/                 scene graph: transforms, layers, snapshots, damage
 │   │   └── effects/           built-in effects and custom shader effects
 │   ├── xproto/                X protocol client code shared by both sessions (xcb):
-│   │                          atoms, ICCCM, EWMH, icons, selections
+│   │                          atoms, ICCCM/EWMH properties, window-manager helpers
 │   ├── wayland/               ── Wayland session ──
 │   │   ├── session/           libseat seat, device access, VT switching, udev GPU hotplug
 │   │   ├── server/            wl_display, clients, wl_surface, subsurfaces
@@ -307,6 +307,32 @@ option. The keymap comes from xkbcommon-x11, keys and the pointer from XInput 2.
 host cursor is hidden so that the scene draws its own. ConfigureNotify resizes the output,
 and WM_DELETE_WINDOW removes it. The test runs a rootful Xwayland on a KrakenWX host
 inside the test, listening only on a socket in the private runtime directory.
+
+### xproto
+`Atoms` interns every window-management atom in one round trip. The property parsers
+(title, WM_CLASS, transient, pid, window type, size and WM hints, Motif decorations,
+_NET_WM_ICON) take a reply of any type and give the empty value for a missing or
+malformed one. `WindowManager.hpp` holds what both window managers do the same way:
+becoming the window manager (substructure redirect, WM_S0, _NET_WM_CM_S0,
+_NET_SUPPORTED), WM_STATE, WM_PROTOCOLS messages and _NET_WM_MOVERESIZE directions.
+
+### XWayland
+`XWayland` locks a display (`/tmp/.XN-lock`), listens on its socket (and the abstract one),
+and runs a rootless Xwayland with `-listenfd`, `-wm` and `-displayfd`. With `lazy` it starts
+at the first X client, and again after it exits. Its Wayland connection is a socketpair
+handed over as WAYLAND_SOCKET. Only that client sees `xwayland_shell_v1` (through
+`Display::setGlobalOwner`), whose serials pair each X window with its wl_surface;
+Xwayland older than 23.1 (WL_SURFACE_ID) is not supported. The window manager (`Xwm`) is
+an xcb client on the `-wm` socket. It redirects the root's subwindows. It reads ICCCM/EWMH
+state into `XWaylandSurface` and turns client messages into requests: configure, move,
+resize, maximize, fullscreen, minimize and activate. It writes back WM_STATE,
+_NET_WM_STATE, _NET_ACTIVE_WINDOW and the client lists. It keeps a client from taking
+focus from another process. A surface is mapped while its X window is mapped and its
+wl_surface has a buffer. The clipboard and primary selection are bridged with the seat
+both ways: X targets become MIME types, and transfers stream through pipes, with INCR
+for large data. Drag and drop is not bridged yet. The root cursor is set through
+XRender. The test runs all of this against a KrakenWX compositor, with the display's
+socket and lock in the private runtime directory.
 
 ### x11 session
 `connection/` connects to Xorg and requires Composite, Damage, XFixes, Present, RandR,

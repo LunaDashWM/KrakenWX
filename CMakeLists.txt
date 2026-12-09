@@ -110,11 +110,26 @@ target_link_libraries(krakenwx-common
            PkgConfig::KRAKENWX_VULKAN
     PRIVATE PkgConfig::KRAKENWX_DRM PkgConfig::KRAKENWX_SHADERC krakenwx-warnings)
 
+# The X window-management protocol, shared by XWayland and the X11 session.
+if(KRAKENWX_WAYLAND OR KRAKENWX_X11)
+    pkg_check_modules(KRAKENWX_XPROTO REQUIRED IMPORTED_TARGET xcb)
+    add_library(krakenwx-xproto
+        src/xproto/Atoms.cpp
+        src/xproto/Properties.cpp
+        src/xproto/WindowManager.cpp)
+    add_library(KrakenWX::xproto ALIAS krakenwx-xproto)
+    target_link_libraries(krakenwx-xproto
+        PUBLIC krakenwx-common PkgConfig::KRAKENWX_XPROTO
+        PRIVATE krakenwx-warnings)
+endif()
+
 if(KRAKENWX_WAYLAND)
     pkg_check_modules(KRAKENWX_WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)
-    # The nested backends are clients of their host.
-    pkg_check_modules(KRAKENWX_NESTED REQUIRED IMPORTED_TARGET wayland-client
-        xcb xcb-dri3 xcb-present xcb-xfixes xcb-xinput xcb-xkb xkbcommon-x11)
+    # The nested backends and XWayland's window manager are clients of X or
+    # Wayland servers.
+    pkg_check_modules(KRAKENWX_CLIENTS REQUIRED IMPORTED_TARGET wayland-client
+        xcb xcb-composite xcb-dri3 xcb-present xcb-render xcb-xfixes xcb-xinput
+        xcb-xkb xkbcommon-x11)
     pkg_check_modules(KRAKENWX_SESSION REQUIRED IMPORTED_TARGET
             libseat libudev libdisplay-info libxcvt libinput)
     pkg_check_modules(KRAKENWX_XKB REQUIRED IMPORTED_TARGET xkbcommon)
@@ -180,7 +195,10 @@ if(KRAKENWX_WAYLAND)
         src/wayland/server/protocols/XdgActivation.cpp
         src/wayland/server/protocols/XdgDecoration.cpp
         src/wayland/server/protocols/XdgOutput.cpp
-        src/wayland/session/Session.cpp)
+        src/wayland/session/Session.cpp
+        src/wayland/xwayland/XWayland.cpp
+        src/wayland/xwayland/Xwm.cpp
+        src/wayland/xwayland/XwmSelection.cpp)
     add_library(KrakenWX::wayland ALIAS krakenwx-wayland)
     krakenwx_protocols(krakenwx-wayland
         stable/linux-dmabuf/linux-dmabuf-v1.xml
@@ -199,6 +217,7 @@ if(KRAKENWX_WAYLAND)
         staging/fractional-scale/fractional-scale-v1.xml
         staging/single-pixel-buffer/single-pixel-buffer-v1.xml
         staging/xdg-activation/xdg-activation-v1.xml
+        staging/xwayland-shell/xwayland-shell-v1.xml
         unstable/idle-inhibit/idle-inhibit-unstable-v1.xml
         unstable/keyboard-shortcuts-inhibit/keyboard-shortcuts-inhibit-unstable-v1.xml
         unstable/pointer-constraints/pointer-constraints-unstable-v1.xml
@@ -224,9 +243,9 @@ if(KRAKENWX_WAYLAND)
         ${PROJECT_SOURCE_DIR}/protocols/wlr-screencopy-unstable-v1.xml)
     target_include_directories(krakenwx-wayland PRIVATE src)
     target_link_libraries(krakenwx-wayland
-        PUBLIC krakenwx-common PkgConfig::KRAKENWX_WAYLAND_SERVER
+        PUBLIC krakenwx-common krakenwx-xproto PkgConfig::KRAKENWX_WAYLAND_SERVER
         PRIVATE krakenwx-warnings PkgConfig::KRAKENWX_DRM PkgConfig::KRAKENWX_SESSION
-        PkgConfig::KRAKENWX_XKB PkgConfig::KRAKENWX_NESTED)
+        PkgConfig::KRAKENWX_XKB PkgConfig::KRAKENWX_CLIENTS)
 endif()
 
 if(KRAKENWX_X11)

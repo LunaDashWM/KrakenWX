@@ -2,12 +2,14 @@
 
 #include "krakenwx/gfx/Device.hpp"
 #include "krakenwx/wayland/server/Surface.hpp"
+#include "krakenwx/wayland/server/protocols/BackgroundEffect.hpp"
 #include "krakenwx/wayland/server/protocols/SurfaceHints.hpp"
 #include "krakenwx/wayland/server/protocols/SurfaceSync.hpp"
 
 #include "alpha-modifier-v1-client-protocol.h"
 #include "commit-timing-v1-client-protocol.h"
 #include "content-type-v1-client-protocol.h"
+#include "ext-background-effect-v1-client-protocol.h"
 #include "fifo-v1-client-protocol.h"
 #include "linux-drm-syncobj-v1-client-protocol.h"
 #include "tearing-control-v1-client-protocol.h"
@@ -35,11 +37,13 @@ int main() {
   auto content = ContentTypeManager::create(*display);
   auto fifo = FifoManager::create(*display);
   auto timing = CommitTimingManager::create(*display);
+  auto effects = BackgroundEffectManager::create(*display);
   auto device = gfx::Device::openRenderNode();
   const bool timelines = device && device->timelines();
   auto syncobj =
       timelines ? DrmSyncobjManager::create(*display, device->fd()) : nullptr;
-  KWX_CHECK(compositor && alpha && tearing && content && fifo && timing);
+  KWX_CHECK(compositor && alpha && tearing && content && fifo && timing &&
+            effects);
   KWX_CHECK(!timelines || syncobj);
   const auto socket = display->addSocket();
 
@@ -77,9 +81,29 @@ int main() {
     wp_content_type_v1_set_content_type(type, WP_CONTENT_TYPE_V1_TYPE_GAME);
     wp_alpha_modifier_surface_v1_set_multiplier(
         alphaSurface, std::numeric_limits<std::uint32_t>::max() / 2);
+    auto *effectManager = client.bind<ext_background_effect_manager_v1>(
+        ext_background_effect_manager_v1_interface, 1);
+    static const ext_background_effect_manager_v1_listener kEffects = {
+        .capabilities =
+            [](void *data, ext_background_effect_manager_v1 *,
+               std::uint32_t flags) {
+              *static_cast<std::uint32_t *>(data) = flags;
+            },
+    };
+    std::uint32_t capabilities = 0;
+    ext_background_effect_manager_v1_add_listener(effectManager, &kEffects,
+                                                  &capabilities);
+    auto *effect =
+        client.keep(ext_background_effect_manager_v1_get_background_effect(
+            effectManager, s));
+    wl_region *blur = wl_compositor_create_region(client.compositor);
+    wl_region_add(blur, 0, 0, 2, 2);
+    ext_background_effect_surface_v1_set_blur_region(effect, blur);
+    wl_region_destroy(blur);
     wl_surface_attach(s, client.buffer(4, 4, 0xff00ff00), 0, 0);
     wl_surface_commit(s);
     client.roundtrip();
+    KWX_CHECK(capabilities == EXT_BACKGROUND_EFFECT_MANAGER_V1_CAPABILITY_BLUR);
     steps.reached(1);
 
     // A commit waiting for a barrier applies after the next refresh.
@@ -159,6 +183,7 @@ int main() {
       KWX_CHECK(commits == 1 && std::abs(current.alpha - 0.5f) < 0.001f);
       KWX_CHECK(current.tearing &&
                 current.contentType == SurfaceState::ContentType::Game);
+      KWX_CHECK(!current.blur.empty());
       break;
     }
     case 2:

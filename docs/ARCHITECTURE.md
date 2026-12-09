@@ -258,6 +258,12 @@ ext-image-copy-capture and wlr-screencopy over them: it checks client buffers ag
 the constraints, then hands one `CaptureFrame` per capture to `frameRequested`, which the
 compositor fills on its next render and answers with `ready()` or `fail()`. Frames fail
 on their own when their source goes or stops fitting.
+
+`BackgroundEffectManager` puts ext-background-effect blur regions in `SurfaceState::blur`
+and tells clients whether blur is available. `DrmLeaseDevice` serves drm-lease over a
+`DrmLeaseProvider`; the DRM backend is one, offering non-desktop connectors (VR headsets)
+with a free CRTC and primary plane each, which its outputs then leave alone. Mesa's legacy
+wl_drm is left out: linux-dmabuf v4 and later covers its clients.
 `input/` runs libinput on the session's udev seat, opening devices through libseat and
 suspending with the session. `InputDevice::configure` takes a `DeviceConfig` whose
 unset fields fall back to the device default (acceleration, natural scroll, tap, drag,

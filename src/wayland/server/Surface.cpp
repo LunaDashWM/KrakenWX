@@ -67,6 +67,8 @@ void move(SurfaceState &from, SurfaceState &to, bool accumulate) {
     to.tearing = from.tearing;
   if (from.fields & S::ContentTypeField)
     to.contentType = from.contentType;
+  if (from.fields & S::BlurField)
+    to.blur = std::move(from.blur);
   wl_list_insert_list(to.frameCallbacks.prev, &from.frameCallbacks);
   wl_list_init(&from.frameCallbacks);
   to.fields |= from.fields;

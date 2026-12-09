@@ -36,6 +36,7 @@ struct SurfaceState {
     AlphaField = 1 << 9,
     TearingField = 1 << 10,
     ContentTypeField = 1 << 11,
+    BlurField = 1 << 12,
   };
   enum class ContentType : std::uint8_t { None, Photo, Video, Game };
 
@@ -66,6 +67,9 @@ struct SurfaceState {
   // tearing-control: the client takes tearing for lower latency.
   bool tearing = false;
   ContentType contentType = ContentType::None;
+  // ext-background-effect: where to blur what is behind the surface;
+  // empty for none.
+  Region blur;
   // wl_callback resources, linked through wl_resource_get_link().
   wl_list frameCallbacks;
 };

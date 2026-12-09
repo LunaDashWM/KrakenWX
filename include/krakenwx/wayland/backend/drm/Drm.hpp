@@ -2,9 +2,11 @@
 
 #include "krakenwx/core/EventLoop.hpp"
 #include "krakenwx/wayland/backend/Backend.hpp"
+#include "krakenwx/wayland/server/protocols/DrmLease.hpp"
 #include "krakenwx/wayland/session/Session.hpp"
 
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 namespace kwx::wayland::drm {
@@ -14,8 +16,9 @@ class Output;
 
 // Displays on one GPU through atomic KMS: page flips paced by vblank events,
 // tearing (async flips), VRR, HDR10, gamma and colour matrices in the display
-// engine, and a cursor plane.
-class Backend final : public wayland::Backend {
+// engine, and a cursor plane. Non-desktop displays (VR headsets) are not
+// outputs; they are offered for DRM leases.
+class Backend final : public wayland::Backend, public DrmLeaseProvider {
 public:
   // The seat's boot GPU, opened through the session.
   static std::unique_ptr<Backend> create(EventLoop &loop, Session &session);
@@ -29,6 +32,14 @@ public:
   // Connected displays.
   std::vector<wayland::Output *> outputs() const;
   int fd() const;
+
+  UniqueFd readOnlyFd() override;
+  std::vector<LeaseConnector> leaseConnectors() const override {
+    return leaseConnectors_;
+  }
+  std::optional<Lease>
+  createLease(const std::vector<std::uint32_t> &connectors) override;
+  void revokeLease(std::uint32_t lessee) override;
 
 private:
   Backend(EventLoop &loop, Session *session,
@@ -44,6 +55,11 @@ private:
   std::unique_ptr<Kms> kms_;
   std::unique_ptr<gfx::Device> device_;
   std::vector<std::unique_ptr<Output>> outputs_;
+  std::vector<LeaseConnector> leaseConnectors_;
+  // Connector id to the CRTCs it can use, as a bit mask of their indices.
+  std::unordered_map<std::uint32_t, std::uint32_t> leaseCrtcs_;
+  struct Leased;
+  std::vector<std::unique_ptr<Leased>> leases_;
   std::unique_ptr<EventLoop::Source> source_;
   Signal<bool>::Connection active_;
   Signal<dev_t>::Connection changed_;

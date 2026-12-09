@@ -156,6 +156,8 @@ if(KRAKENWX_WAYLAND)
         src/wayland/server/SurfaceTree.cpp
         src/wayland/server/XdgShell.cpp
         src/wayland/server/OutputGlobal.cpp
+        src/wayland/server/protocols/BackgroundEffect.cpp
+        src/wayland/server/protocols/DrmLease.cpp
         src/wayland/server/protocols/ForeignToplevel.cpp
         src/wayland/server/protocols/FractionalScale.cpp
         src/wayland/server/protocols/Idle.cpp
@@ -180,6 +182,8 @@ if(KRAKENWX_WAYLAND)
         stable/presentation-time/presentation-time.xml
         stable/viewporter/viewporter.xml
         stable/xdg-shell/xdg-shell.xml
+        staging/drm-lease/drm-lease-v1.xml
+        staging/ext-background-effect/ext-background-effect-v1.xml
         staging/ext-data-control/ext-data-control-v1.xml
         staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml
         staging/ext-image-capture-source/ext-image-capture-source-v1.xml

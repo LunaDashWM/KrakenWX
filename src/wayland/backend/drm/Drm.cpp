@@ -845,6 +845,8 @@ void Backend::scan() {
   if (!resources)
     return;
   std::vector<std::uint32_t> connected;
+  std::vector<LeaseConnector> leasable;
+  leaseCrtcs_.clear();
   for (int i = 0; i < resources->count_connectors; ++i) {
     drmModeConnector *connector =
         drmModeGetConnector(fd(), resources->connectors[i]);
@@ -852,8 +854,16 @@ void Backend::scan() {
       continue;
     const Properties props(fd(), connector->connector_id,
                            DRM_MODE_OBJECT_CONNECTOR);
-    if (connector->connection == DRM_MODE_CONNECTED &&
-        props.value("non-desktop").value_or(0) == 0) {
+    const bool nonDesktop = props.value("non-desktop").value_or(0) != 0;
+    if (connector->connection == DRM_MODE_CONNECTED && nonDesktop) {
+      const char *type = drmModeGetConnectorTypeName(connector->connector_type);
+      const std::string name = std::string(type ? type : "Unknown") + "-" +
+                               std::to_string(connector->connector_type_id);
+      leasable.push_back({connector->connector_id, name, name});
+      leaseCrtcs_[connector->connector_id] =
+          drmModeConnectorGetPossibleCrtcs(fd(), connector);
+    }
+    if (connector->connection == DRM_MODE_CONNECTED && !nonDesktop) {
       connected.push_back(connector->connector_id);
       auto it = std::find_if(outputs_.begin(), outputs_.end(), [&](auto &o) {
         return o->connector() == connector->connector_id;
@@ -874,6 +884,74 @@ void Backend::scan() {
     return std::find(connected.begin(), connected.end(), output->connector()) ==
            connected.end();
   });
+  if (leasable != leaseConnectors_) {
+    leaseConnectors_ = std::move(leasable);
+    leaseConnectorsChanged.emit();
+  }
+}
+
+// The KMS objects a lease holds; their owner is this.
+struct Backend::Leased {
+  std::uint32_t lessee = 0;
+  std::vector<void **> owners;
+  ~Leased() {
+    for (void **owner : owners)
+      *owner = nullptr;
+  }
+};
+
+UniqueFd Backend::readOnlyFd() {
+  char *name = drmGetDeviceNameFromFd2(fd());
+  if (!name)
+    return {};
+  UniqueFd fd(open(name, O_RDWR | O_CLOEXEC));
+  std::free(name);
+  if (fd && drmIsMaster(fd.get()))
+    drmDropMaster(fd.get());
+  return fd;
+}
+
+std::optional<DrmLeaseProvider::Lease>
+Backend::createLease(const std::vector<std::uint32_t> &connectors) {
+  auto leased = std::make_unique<Leased>();
+  std::vector<std::uint32_t> objects;
+  for (const std::uint32_t connector : connectors) {
+    const auto possible = leaseCrtcs_.find(connector);
+    if (possible == leaseCrtcs_.end())
+      return std::nullopt;
+    Crtc *crtc = nullptr;
+    for (Crtc &candidate : kms_->crtcs())
+      if (!candidate.owner && possible->second & (1u << candidate.index)) {
+        crtc = &candidate;
+        break;
+      }
+    Plane *primary =
+        crtc ? kms_->freePlane(Plane::Primary, crtc->index) : nullptr;
+    if (!primary)
+      return std::nullopt;
+    crtc->owner = primary->owner = leased.get();
+    leased->owners.push_back(&crtc->owner);
+    leased->owners.push_back(&primary->owner);
+    objects.insert(objects.end(), {connector, crtc->id, primary->id});
+  }
+  std::uint32_t lessee = 0;
+  const int lease =
+      drmModeCreateLease(fd(), objects.data(), static_cast<int>(objects.size()),
+                         O_CLOEXEC, &lessee);
+  if (lease < 0)
+    return std::nullopt;
+  leased->lessee = lessee;
+  leases_.push_back(std::move(leased));
+  return Lease{UniqueFd(lease), lessee};
+}
+
+void Backend::revokeLease(std::uint32_t lessee) {
+  const auto it = std::ranges::find_if(
+      leases_, [&](const auto &l) { return l->lessee == lessee; });
+  if (it == leases_.end())
+    return;
+  drmModeRevokeLease(fd(), lessee);
+  leases_.erase(it);
 }
 
 void Backend::activeChanged(bool active) {

@@ -49,6 +49,7 @@ if(KRAKENWX_WAYLAND)
         PkgConfig::KRAKENWX_WAYLAND_CLIENT)
     krakenwx_test(ImageCaptureTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM
         PkgConfig::KRAKENWX_WAYLAND_CLIENT)
+    krakenwx_test(DrmLeaseTest KrakenWX::wayland PkgConfig::KRAKENWX_WAYLAND_CLIENT)
 endif()
 
 if(KRAKENWX_X11)

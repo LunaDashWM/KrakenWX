@@ -17,7 +17,7 @@ Vulkan renderers with shader effects; the scene (transforms, damage, layers, sna
 capture, shadows, borders, backdrop blur, colour, dissolve, meshes); the animation
 engine; the Wayland display, surfaces and subsurfaces, xdg-shell,
 linux-dmabuf, viewporter, single-pixel buffers, wl_output and xdg-output,
-presentation-time, fractional scale, the seat (xkb keyboard, pointer, touch), session, output model, and DRM and headless
+presentation-time, fractional scale, the seat (xkb keyboard, pointer, touch), libinput devices, session, output model, and DRM and headless
 backends; the X11 connection. The rest follows the migration order
 in that document.
 
@@ -40,7 +40,7 @@ set.
 
 Dependencies so far: a C++20 compiler, CMake 3.22, pkg-config, libdrm, gbm, pixman, EGL
 with GLESv2, Vulkan and shaderc; wayland-server, libseat, libudev, libdisplay-info,
-libxcvt and xkbcommon for the Wayland session (wayland-client for its tests); xcb with the composite,
+libxcvt, libinput and xkbcommon for the Wayland session (wayland-client for its tests); xcb with the composite,
 damage, dri3, present, randr, shape, sync, xfixes, xinput and xkb extensions for the X11
 session.
 

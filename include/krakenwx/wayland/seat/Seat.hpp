@@ -69,6 +69,8 @@ public:
   const Modifiers &modifiers() const { return modifiers_; }
   // Depressed and latched modifiers as Modifier bits (for bindings).
   std::uint32_t activeModifiers() const;
+  // Num, Caps and Scroll Lock as InputDevice::Led bits.
+  std::uint32_t leds() const;
   const std::vector<std::uint32_t> &pressed() const { return pressed_; }
 
   int layoutCount() const;

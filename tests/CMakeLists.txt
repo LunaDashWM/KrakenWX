@@ -24,6 +24,7 @@ if(KRAKENWX_WAYLAND)
     krakenwx_test(WaylandDisplayTest KrakenWX::wayland PkgConfig::KRAKENWX_WAYLAND_CLIENT)
     krakenwx_test(WaylandOutputTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM)
     krakenwx_test(DrmProbeTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM)
+    krakenwx_test(InputTest KrakenWX::wayland PkgConfig::KRAKENWX_SESSION)
     krakenwx_test(WaylandSurfaceTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM
         PkgConfig::KRAKENWX_WAYLAND_CLIENT)
     krakenwx_test(XdgShellTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM

@@ -203,6 +203,13 @@ changes, wheel steps in 120ths with older clients' discrete fallback, touch fram
 a ring of recent press serials that move, resize and popup grabs are checked against.
 `Keyboard` owns the xkb keymap (shared with clients as a sealed memfd) and state, and
 returns the keysyms a key makes with the modifiers held before it, for bindings.
+`input/` runs libinput on the session's udev seat, opening devices through libseat and
+suspending with the session. `InputDevice::configure` takes a `DeviceConfig` whose
+unset fields fall back to the device default (acceleration, natural scroll, tap, drag,
+disable-while-typing, click and scroll methods, left-handed, calibration). Events
+arrive translated: keys and buttons only on the first press and last release across
+devices, wheel steps in 120ths, touch, swipe/pinch/hold gestures, switches, tablet
+tools and pads.
 `output/` applies `OutputState` atomically (test, then commit) and schedules frames in
 three present modes: vsync, async (tearing) and adaptive (VRR).
 `predictPresentation()` gives the vblank a frame committed now will reach, which is the

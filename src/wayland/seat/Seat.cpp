@@ -134,6 +134,16 @@ std::uint32_t Keyboard::activeModifiers() const {
   return active;
 }
 
+std::uint32_t Keyboard::leds() const {
+  std::uint32_t leds = 0;
+  for (const auto &[name, bit] :
+       {std::pair{XKB_LED_NAME_NUM, 1u}, std::pair{XKB_LED_NAME_CAPS, 2u},
+        std::pair{XKB_LED_NAME_SCROLL, 4u}})
+    if (xkb_state_led_name_is_active(state_, name) > 0)
+      leds |= bit;
+  return leds;
+}
+
 int Keyboard::layoutCount() const {
   return static_cast<int>(xkb_keymap_num_layouts(keymap_));
 }

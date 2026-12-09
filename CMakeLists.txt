@@ -144,7 +144,9 @@ if(KRAKENWX_WAYLAND)
         src/wayland/backend/headless/Headless.cpp
         src/wayland/output/Output.cpp
         src/wayland/input/Input.cpp
-    src/wayland/seat/Seat.cpp
+        src/wayland/seat/DataDevice.cpp
+        src/wayland/seat/SelectionProtocols.cpp
+        src/wayland/seat/Seat.cpp
         src/wayland/server/ClientBuffer.cpp
         src/wayland/server/Display.cpp
         src/wayland/server/Surface.cpp
@@ -164,8 +166,10 @@ if(KRAKENWX_WAYLAND)
         stable/presentation-time/presentation-time.xml
         stable/viewporter/viewporter.xml
         stable/xdg-shell/xdg-shell.xml
+        staging/ext-data-control/ext-data-control-v1.xml
         staging/fractional-scale/fractional-scale-v1.xml
         staging/single-pixel-buffer/single-pixel-buffer-v1.xml
+        unstable/primary-selection/primary-selection-unstable-v1.xml
         unstable/xdg-output/xdg-output-unstable-v1.xml)
     target_link_libraries(krakenwx-wayland
         PUBLIC krakenwx-common PkgConfig::KRAKENWX_WAYLAND_SERVER

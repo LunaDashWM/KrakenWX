@@ -40,6 +40,13 @@ public:
 
 } // namespace
 
+DataSource::~DataSource() { destroying.emit(); }
+
+void DataSource::addMimeType(std::string mime) {
+  if (std::ranges::find(mimeTypes_, mime) == mimeTypes_.end())
+    mimeTypes_.push_back(std::move(mime));
+}
+
 Keyboard::Keyboard() : context_(xkb_context_new(XKB_CONTEXT_NO_FLAGS)) {
   if (!setKeymap({}))
     logCritical("seat: no default keymap");
@@ -392,15 +399,48 @@ void Seat::setKeyboardFocus(Surface *surface) {
   keyboardFocusDestroying_ = surface ? surface->destroying.connect([this] {
     keyboardFocus_ = nullptr;
     keyboardFocusDestroying_.disconnect();
+    keyboardFocusChanged.emit();
   })
                                      : Signal<>::Connection();
-  if (!surface)
+  if (surface) {
+    const std::uint32_t serial = nextSerial();
+    forClient(&keyboards_, surface->client(), [&](wl_resource *k) {
+      sendEnter(k, serial);
+      sendModifiers(k, serial);
+    });
+  }
+  keyboardFocusChanged.emit();
+}
+
+void Seat::set(Slot &slot, DataSource *source, Signal<> &changed) {
+  if (slot.source == source)
     return;
-  const std::uint32_t serial = nextSerial();
-  forClient(&keyboards_, surface->client(), [&](wl_resource *k) {
-    sendEnter(k, serial);
-    sendModifiers(k, serial);
-  });
+  DataSource *old = slot.source;
+  slot.source = source;
+  slot.destroying = source
+                        ? source->destroying.connect([this, &slot, &changed] {
+                            slot.source = nullptr;
+                            slot.destroying.disconnect();
+                            changed.emit();
+                          })
+                        : Signal<>::Connection();
+  if (old)
+    old->cancelled();
+  changed.emit();
+}
+
+void Seat::setSelection(DataSource *source) {
+  set(selection_, source, selectionChanged);
+}
+
+void Seat::setPrimarySelection(DataSource *source) {
+  set(primary_, source, primarySelectionChanged);
+}
+
+Seat *Seat::from(wl_resource *seat) {
+  return wl_resource_instance_of(seat, &wl_seat_interface, &SeatProtocol::kSeat)
+             ? static_cast<Seat *>(wl_resource_get_user_data(seat))
+             : nullptr;
 }
 
 void Seat::sendKey(std::uint32_t timeMs, std::uint32_t key, bool pressed) {

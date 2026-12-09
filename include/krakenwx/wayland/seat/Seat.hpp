@@ -103,6 +103,41 @@ private:
   int repeatDelay_ = 600;
 };
 
+// Data on offer: a client's wl_data_source or primary selection source, or
+// the compositor's own (a clipboard manager, XWayland).
+class DataSource {
+public:
+  enum Action : std::uint32_t { Copy = 1, Move = 2, Ask = 4 };
+
+  DataSource() = default;
+  virtual ~DataSource();
+  DataSource(const DataSource &) = delete;
+  DataSource &operator=(const DataSource &) = delete;
+
+  const std::vector<std::string> &mimeTypes() const { return mimeTypes_; }
+  void addMimeType(std::string mime);
+  // Writes the data as `mime` into `fd`, then closes it.
+  virtual void send(const std::string &mime, UniqueFd fd) = 0;
+  // No longer the selection, or the drag it started failed.
+  virtual void cancelled() {}
+
+  // Drag and drop: the actions offered (0 from clients older than v3), the
+  // target's accepted type and chosen action, and the outcome.
+  std::uint32_t actions() const { return actions_; }
+  virtual void target(const char *) {}
+  virtual void action(std::uint32_t) {}
+  virtual void dropPerformed() {}
+  virtual void finished() {}
+
+  Signal<> destroying;
+
+protected:
+  std::uint32_t actions_ = 0;
+
+private:
+  std::vector<std::string> mimeTypes_;
+};
+
 // wl_seat v9: one seat's keyboard, pointer and touch focus, and what the
 // focused clients are sent. The compositor decides focus and routes input;
 // this keeps the protocol consistent (enter/leave pairs, serials, pressed
@@ -165,6 +200,18 @@ public:
   };
   // A client with pointer focus set its cursor.
   Signal<const CursorRequest &> requestCursor;
+
+  // The clipboard and the primary selection. A source stays set until it is
+  // replaced (then cancelled) or destroyed.
+  DataSource *selection() const { return selection_.source; }
+  void setSelection(DataSource *source);
+  DataSource *primarySelection() const { return primary_.source; }
+  void setPrimarySelection(DataSource *source);
+
+  static Seat *from(wl_resource *seat);
+  Signal<> keyboardFocusChanged;
+  Signal<> selectionChanged;
+  Signal<> primarySelectionChanged;
   Signal<> destroying;
 
 private:
@@ -212,6 +259,13 @@ private:
   };
   std::array<Press, 32> presses_{};
   std::size_t nextPress_ = 0;
+  struct Slot {
+    DataSource *source = nullptr;
+    Signal<>::Connection destroying;
+  };
+  void set(Slot &slot, DataSource *source, Signal<> &changed);
+  Slot selection_;
+  Slot primary_;
 };
 
 } // namespace kwx::wayland

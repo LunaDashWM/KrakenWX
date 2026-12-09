@@ -203,6 +203,14 @@ changes, wheel steps in 120ths with older clients' discrete fallback, touch fram
 a ring of recent press serials that move, resize and popup grabs are checked against.
 `Keyboard` owns the xkb keymap (shared with clients as a sealed memfd) and state, and
 returns the keysyms a key makes with the modifiers held before it, for bindings.
+The seat also holds the clipboard and the primary selection as `DataSource`s, whether a
+client's or the compositor's own; a replaced source is cancelled. `DataDeviceManager`
+(wl_data_device_manager) offers the clipboard to the client with keyboard focus and runs
+drag and drop: `Drag` takes the pointer while the compositor routes it, negotiates the
+action (the target's preference, else copy, move, ask), and drops only when the target
+accepted a type and an action. `PrimarySelectionManager` does the same for middle-click
+paste, and `DataControlManager` (ext-data-control) lets clipboard managers read and set
+both selections without focus.
 `input/` runs libinput on the session's udev seat, opening devices through libseat and
 suspending with the session. `InputDevice::configure` takes a `DeviceConfig` whose
 unset fields fall back to the device default (acceleration, natural scroll, tap, drag,

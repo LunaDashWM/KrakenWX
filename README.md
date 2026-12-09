@@ -17,7 +17,8 @@ Vulkan renderers with shader effects; the scene (transforms, damage, layers, sna
 capture, shadows, borders, backdrop blur, colour, dissolve, meshes); the animation
 engine; the Wayland display, surfaces and subsurfaces, xdg-shell,
 linux-dmabuf, viewporter, single-pixel buffers, wl_output and xdg-output,
-presentation-time, fractional scale, the seat (xkb keyboard, pointer, touch), libinput devices, session, output model, and DRM and headless
+presentation-time, fractional scale, the seat (xkb keyboard, pointer, touch), clipboard, drag and drop, primary
+selection and data control, libinput devices, session, output model, and DRM and headless
 backends; the X11 connection. The rest follows the migration order
 in that document.
 

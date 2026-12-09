@@ -37,6 +37,8 @@ if(KRAKENWX_WAYLAND)
         PkgConfig::KRAKENWX_WAYLAND_CLIENT PkgConfig::KRAKENWX_XKB)
     krakenwx_test(DataDeviceTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM
         PkgConfig::KRAKENWX_WAYLAND_CLIENT)
+    krakenwx_test(ShellProtocolsTest KrakenWX::wayland PkgConfig::KRAKENWX_DRM
+        PkgConfig::KRAKENWX_WAYLAND_CLIENT)
 endif()
 
 if(KRAKENWX_X11)

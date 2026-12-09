@@ -154,10 +154,14 @@ if(KRAKENWX_WAYLAND)
         src/wayland/server/XdgShell.cpp
         src/wayland/server/OutputGlobal.cpp
         src/wayland/server/protocols/FractionalScale.cpp
+        src/wayland/server/protocols/LayerShell.cpp
         src/wayland/server/protocols/LinuxDmabuf.cpp
         src/wayland/server/protocols/PresentationTime.cpp
+        src/wayland/server/protocols/SessionLock.cpp
         src/wayland/server/protocols/SinglePixelBuffer.cpp
         src/wayland/server/protocols/Viewporter.cpp
+        src/wayland/server/protocols/XdgActivation.cpp
+        src/wayland/server/protocols/XdgDecoration.cpp
         src/wayland/server/protocols/XdgOutput.cpp
         src/wayland/session/Session.cpp)
     add_library(KrakenWX::wayland ALIAS krakenwx-wayland)
@@ -167,10 +171,14 @@ if(KRAKENWX_WAYLAND)
         stable/viewporter/viewporter.xml
         stable/xdg-shell/xdg-shell.xml
         staging/ext-data-control/ext-data-control-v1.xml
+        staging/ext-session-lock/ext-session-lock-v1.xml
         staging/fractional-scale/fractional-scale-v1.xml
         staging/single-pixel-buffer/single-pixel-buffer-v1.xml
+        staging/xdg-activation/xdg-activation-v1.xml
         unstable/primary-selection/primary-selection-unstable-v1.xml
-        unstable/xdg-output/xdg-output-unstable-v1.xml)
+        unstable/xdg-decoration/xdg-decoration-unstable-v1.xml
+        unstable/xdg-output/xdg-output-unstable-v1.xml
+        ${PROJECT_SOURCE_DIR}/protocols/wlr-layer-shell-unstable-v1.xml)
     target_include_directories(krakenwx-wayland PRIVATE src)
     target_link_libraries(krakenwx-wayland
         PUBLIC krakenwx-common PkgConfig::KRAKENWX_WAYLAND_SERVER

@@ -211,6 +211,15 @@ action (the target's preference, else copy, move, ask), and drops only when the 
 accepted a type and an action. `PrimarySelectionManager` does the same for middle-click
 paste, and `DataControlManager` (ext-data-control) lets clipboard managers read and set
 both selections without focus.
+`LayerShell` (wlr-layer-shell v4, its XML in `protocols/` with the others not in
+wayland-protocols) maps panels, docks and wallpapers like xdg surfaces, and
+`LayerSurface::place` gives the box for an output and shrinks the usable area by the
+surface's exclusive zone; layer popups are xdg popups parented through `setParent`.
+`SessionLock` holds a lock screen: the compositor calls `sendLocked()` once every output
+shows a lock surface, and a lock whose client dies without unlocking stays locked.
+`XdgDecoration` carries the client's preference and the compositor's mode, and
+`XdgActivation` hands out single-use tokens (also the compositor's own for launches)
+marked by whether a recent input press backed them.
 `input/` runs libinput on the session's udev seat, opening devices through libseat and
 suspending with the session. `InputDevice::configure` takes a `DeviceConfig` whose
 unset fields fall back to the device default (acceleration, natural scroll, tap, drag,

@@ -292,6 +292,13 @@ lease fd works in place of the session. Multi-GPU is out of scope for now. `back
 vblank grid, so frame pacing, presentation feedback and tearing can be tested without a
 display.
 
+`backend/wayland` makes each output a window of a host Wayland compositor. Frames are
+imported over linux-dmabuf with the host's format table and attached once their fence
+signals. Presentation-time feedback drives `presented`, or frame callbacks when the host
+has none. The window's size follows the host's configure, and close removes the output.
+Host input arrives through `NestedInput`, a plain set of signals that the X11 nested
+backend shares, so a compositor feeds both into its seat the same way.
+
 ### x11 session
 `connection/` connects to Xorg and requires Composite, Damage, XFixes, Present, RandR,
 XInput2, DRI3, SYNC and Shape. `wm/` is the window manager (substructure redirect,
@@ -432,7 +439,7 @@ sync, shape, xkb, icccm, ewmh, res, and xkbcommon-x11.
 ## Migration in LunaDash
 
 LunaDash keeps building against wlroots until KrakenWX covers a whole layer. Order: core
-and gfx; renderers; scene with layers, snapshots and effects; animation engine; Wayland session output with the DRM and headless backends;
+and gfx; renderers; scene with layers, snapshots and effects; animation engine; Wayland session output with the DRM, headless and nested Wayland backends;
 surfaces and xdg-shell; seat and input; the remaining protocols; XWayland; then the X11
 session. Each step lands behind LunaDash's existing component boundaries
 (`OutputComponent`, `XdgShellComponent`, `PointerComponent`, …), not through a wlroots

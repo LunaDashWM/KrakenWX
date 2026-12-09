@@ -112,6 +112,8 @@ target_link_libraries(krakenwx-common
 
 if(KRAKENWX_WAYLAND)
     pkg_check_modules(KRAKENWX_WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)
+    # The nested Wayland backend is a client of its host.
+    pkg_check_modules(KRAKENWX_WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
     pkg_check_modules(KRAKENWX_SESSION REQUIRED IMPORTED_TARGET
             libseat libudev libdisplay-info libxcvt libinput)
     pkg_check_modules(KRAKENWX_XKB REQUIRED IMPORTED_TARGET xkbcommon)
@@ -142,6 +144,7 @@ if(KRAKENWX_WAYLAND)
         src/wayland/backend/drm/Drm.cpp
         src/wayland/backend/drm/Kms.cpp
         src/wayland/backend/headless/Headless.cpp
+        src/wayland/backend/wayland/WaylandBackend.cpp
         src/wayland/output/Output.cpp
         src/wayland/input/Input.cpp
         src/wayland/seat/CursorShape.cpp
@@ -221,7 +224,7 @@ if(KRAKENWX_WAYLAND)
     target_link_libraries(krakenwx-wayland
         PUBLIC krakenwx-common PkgConfig::KRAKENWX_WAYLAND_SERVER
         PRIVATE krakenwx-warnings PkgConfig::KRAKENWX_DRM PkgConfig::KRAKENWX_SESSION
-        PkgConfig::KRAKENWX_XKB)
+        PkgConfig::KRAKENWX_XKB PkgConfig::KRAKENWX_WAYLAND_CLIENT)
 endif()
 
 if(KRAKENWX_X11)

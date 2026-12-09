@@ -43,6 +43,8 @@ public:
   const SizeHints &sizeHints() const { return sizeHints_; }
   const WmHints &wmHints() const { return wmHints_; }
   std::optional<bool> decorations() const { return decorations_; }
+  // The screen edges it reserves (docks and panels).
+  const Strut &strut() const { return strut_; }
   // Whether activating it should give it keyboard focus (ICCCM input model).
   bool wantsFocus() const { return wmHints_.input || takesFocus_; }
   // _NET_WM_ICON, read now: every size it has.
@@ -85,6 +87,7 @@ public:
   // Size or WM hints, window type, decorations or modality.
   Signal<> hintsChanged;
   Signal<> iconChanged;
+  Signal<> strutChanged;
   Signal<> destroying;
 
 protected:
@@ -116,6 +119,9 @@ private:
   SizeHints sizeHints_;
   WmHints wmHints_;
   std::optional<bool> decorations_;
+  Strut strut_;
+  // _NET_WM_STRUT_PARTIAL is set: it wins over _NET_WM_STRUT.
+  bool partialStrut_ = false;
   bool deletes_ = false;
   bool takesFocus_ = false;
   bool maximized_ = false;

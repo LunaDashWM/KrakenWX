@@ -35,6 +35,25 @@ struct WmHints {
   friend bool operator==(const WmHints &, const WmHints &) = default;
 };
 
+// Screen edges a dock reserves (_NET_WM_STRUT_PARTIAL, or _NET_WM_STRUT
+// along whole edges), in root pixels: how far in from each edge, and the
+// span of the edge it covers.
+struct Strut {
+  int left = 0;
+  int right = 0;
+  int top = 0;
+  int bottom = 0;
+  int leftStart = 0;
+  int leftEnd = 0;
+  int rightStart = 0;
+  int rightEnd = 0;
+  int topStart = 0;
+  int topEnd = 0;
+  int bottomStart = 0;
+  int bottomEnd = 0;
+  friend bool operator==(const Strut &, const Strut &) = default;
+};
+
 // One size of _NET_WM_ICON: ARGB, not premultiplied, rows top to bottom.
 struct Icon {
   int width = 0;
@@ -73,6 +92,8 @@ SizeHints sizeHints(const xcb_get_property_reply_t *reply);
 WmHints wmHints(const xcb_get_property_reply_t *reply);
 // _MOTIF_WM_HINTS: whether the client wants decorations, when it says.
 std::optional<bool> motifDecorations(const xcb_get_property_reply_t *reply);
+// Either strut property; nullopt when it is not set.
+std::optional<Strut> strut(const xcb_get_property_reply_t *reply);
 std::vector<Icon> icons(const xcb_get_property_reply_t *reply);
 std::uint32_t windowTypes(const Atoms &atoms,
                           const xcb_get_property_reply_t *reply);

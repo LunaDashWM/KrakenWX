@@ -338,8 +338,9 @@ becoming the window manager (substructure redirect, WM_S0, _NET_WM_CM_S0,
 _NET_SUPPORTED), WM_STATE, WM_PROTOCOLS messages and _NET_WM_MOVERESIZE directions.
 `Window` and `WindowManager` are the window-management core both sessions run. It tracks
 the root's top-level windows (adopting those already there), reads their ICCCM/EWMH
-state, and turns client messages into requests. It writes WM_STATE, _NET_WM_STATE,
-_NET_ACTIVE_WINDOW and the client lists, and it keeps focus. A session subclasses both:
+state (docks' struts too), and turns client messages into requests. It writes WM_STATE,
+_NET_WM_STATE, _NET_ACTIVE_WINDOW, the client lists and the work area the compositor
+leaves free of struts, and it keeps focus. A session subclasses both:
 it makes its own windows, adds its own messages, and feeds events from its connection.
 
 `Present.hpp` is the DRI3 and Present client code. It finds the server's render device

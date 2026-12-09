@@ -114,6 +114,44 @@ int main() {
   KWX_CHECK(resized == 1 && window->buffer()->width() == 200 &&
             window->buffer()->height() == 150);
 
+  // A dock reserves the top edge; the work area leaves it out.
+  int struts = 0;
+  watches.push_back(window->strutChanged.connect([&] { ++struts; }));
+  auto intern = [&](const char *name) {
+    xcb_intern_atom_reply_t *reply = xcb_intern_atom_reply(
+        client,
+        xcb_intern_atom(client, 0, static_cast<std::uint16_t>(strlen(name)),
+                        name),
+        nullptr);
+    const xcb_atom_t atom = reply->atom;
+    free(reply);
+    return atom;
+  };
+  const std::uint32_t strut[] = {0, 0, 30, 0, 0, 0, 0, 0, 0, 799, 0, 0};
+  xcb_change_property(client, XCB_PROP_MODE_REPLACE, id,
+                      intern("_NET_WM_STRUT_PARTIAL"), XCB_ATOM_CARDINAL, 32,
+                      12, strut);
+  // The legacy property does not override the partial one.
+  const std::uint32_t legacy[] = {5, 0, 0, 0};
+  xcb_change_property(client, XCB_PROP_MODE_REPLACE, id,
+                      intern("_NET_WM_STRUT"), XCB_ATOM_CARDINAL, 32, 4,
+                      legacy);
+  xcb_flush(client);
+  run([&] { return struts == 1 && window->strut().top == 30; });
+  KWX_CHECK(struts == 1 && window->strut().top == 30 &&
+            window->strut().topEnd == 799 && window->strut().left == 0);
+  wm->setWorkArea(0, 30, 800, 570);
+  xcb_flush(connection->native());
+  xcb_get_property_reply_t *area = xcb_get_property_reply(
+      client,
+      xcb_get_property(client, 0, root->root, intern("_NET_WORKAREA"),
+                       XCB_ATOM_CARDINAL, 0, 4),
+      nullptr);
+  KWX_CHECK(area && xcb_get_property_value_length(area) == 16 &&
+            static_cast<const std::uint32_t *>(
+                xcb_get_property_value(area))[1] == 30);
+  free(area);
+
   // Unredirected it shows without the compositor, then comes back.
   wm->setRedirected(*window, false);
   KWX_CHECK(!window->redirected() && !window->buffer() && unmapped == 1);

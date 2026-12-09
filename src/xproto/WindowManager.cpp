@@ -123,6 +123,15 @@ void WindowManager::releaseWindows() {
     destroyed(windows_.begin()->first);
 }
 
+void WindowManager::setWorkArea(int x, int y, int width, int height) {
+  const std::uint32_t area[] = {
+      static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y),
+      static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height)};
+  xcb_change_property(c_, XCB_PROP_MODE_REPLACE, root_,
+                      atoms_[Atom::NET_WORKAREA], XCB_ATOM_CARDINAL, 32, 4,
+                      area);
+}
+
 bool WindowManager::manage(std::string_view name) {
   const xcb_screen_t *screen = xcb_setup_roots_iterator(xcb_get_setup(c_)).data;
   wmWindow_ = xcb_generate_id(c_);
@@ -142,6 +151,9 @@ bool WindowManager::manage(std::string_view name) {
       atoms_[Atom::NET_CLIENT_LIST],
       atoms_[Atom::NET_CLIENT_LIST_STACKING],
       atoms_[Atom::NET_SUPPORTING_WM_CHECK],
+      atoms_[Atom::NET_WM_STRUT],
+      atoms_[Atom::NET_WM_STRUT_PARTIAL],
+      atoms_[Atom::NET_WORKAREA],
   };
   if (!becomeWindowManager(c_, atoms_, root_, wmWindow_, name, supported))
     return false;
@@ -205,7 +217,9 @@ void WindowManager::created(xcb_window_t window, int x, int y, int width,
                      XCB_ATOM_WM_TRANSIENT_FOR, atoms_[Atom::NET_WM_PID],
                      atoms_[Atom::NET_WM_WINDOW_TYPE], XCB_ATOM_WM_NORMAL_HINTS,
                      XCB_ATOM_WM_HINTS, atoms_[Atom::MOTIF_WM_HINTS],
-                     atoms_[Atom::WM_PROTOCOLS], atoms_[Atom::NET_WM_STATE]});
+                     atoms_[Atom::WM_PROTOCOLS], atoms_[Atom::NET_WM_STATE],
+                     atoms_[Atom::NET_WM_STRUT_PARTIAL],
+                     atoms_[Atom::NET_WM_STRUT]});
   // Transients made before their parent.
   for (auto &[id, other] : windows_)
     if (other->parentWindow_ == window && !other->parent_) {
@@ -321,6 +335,19 @@ void WindowManager::apply(Window &w, xcb_atom_t property,
     w.maximized_ = has(Atom::NET_WM_STATE_MAXIMIZED_VERT) &&
                    has(Atom::NET_WM_STATE_MAXIMIZED_HORZ);
     w.minimized_ = has(Atom::NET_WM_STATE_HIDDEN);
+  } else if (property == a[Atom::NET_WM_STRUT_PARTIAL] ||
+             property == a[Atom::NET_WM_STRUT]) {
+    const bool partial = property == a[Atom::NET_WM_STRUT_PARTIAL];
+    const auto value = xproto::strut(reply);
+    if (!partial && w.partialStrut_)
+      return;
+    if (partial)
+      w.partialStrut_ = value.has_value();
+    const Strut next = value.value_or(Strut{});
+    if (next != w.strut_) {
+      w.strut_ = next;
+      w.strutChanged.emit();
+    }
   } else if (property == a[Atom::NET_WM_ICON]) {
     w.iconChanged.emit();
   }

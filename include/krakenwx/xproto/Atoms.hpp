@@ -63,6 +63,9 @@ namespace kwx::xproto {
   U(NET_CLIENT_LIST)                                                           \
   U(NET_CLIENT_LIST_STACKING)                                                  \
   U(NET_FRAME_EXTENTS)                                                         \
+  U(NET_WM_STRUT)                                                              \
+  U(NET_WM_STRUT_PARTIAL)                                                      \
+  U(NET_WORKAREA)                                                              \
   U(MOTIF_WM_HINTS)
 
 enum class Atom : std::uint8_t {

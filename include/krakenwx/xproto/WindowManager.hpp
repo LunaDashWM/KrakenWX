@@ -65,6 +65,9 @@ public:
   // Every top-level window, in no order.
   std::vector<Window *> windows() const;
   Window *focused() const { return focused_; }
+  // _NET_WORKAREA: the root's area free of docks' struts, which maximized
+  // windows and clients placing themselves keep to.
+  void setWorkArea(int x, int y, int width, int height);
   // PropertyNotify for `window` too (a selection requestor), keeping what
   // the window manager selects on it.
   void watchProperties(xcb_window_t window);

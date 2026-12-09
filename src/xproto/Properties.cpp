@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <span>
 
 namespace kwx::xproto {
@@ -115,6 +116,28 @@ std::optional<bool> motifDecorations(const xcb_get_property_reply_t *r) {
   if (v.size() < 3 || !(v[0] & 2))
     return std::nullopt;
   return v[2] != 0;
+}
+
+std::optional<Strut> strut(const xcb_get_property_reply_t *r) {
+  const auto v = values<std::uint32_t>(r);
+  if (v.size() != 4 && v.size() != 12)
+    return std::nullopt;
+  const auto at = [&](std::size_t i) { return static_cast<int>(v[i]); };
+  // Without spans the whole edge.
+  constexpr int kWhole = std::numeric_limits<int>::max();
+  const bool spans = v.size() == 12;
+  return Strut{at(0),
+               at(1),
+               at(2),
+               at(3),
+               spans ? at(4) : 0,
+               spans ? at(5) : kWhole,
+               spans ? at(6) : 0,
+               spans ? at(7) : kWhole,
+               spans ? at(8) : 0,
+               spans ? at(9) : kWhole,
+               spans ? at(10) : 0,
+               spans ? at(11) : kWhole};
 }
 
 std::vector<Icon> icons(const xcb_get_property_reply_t *r) {

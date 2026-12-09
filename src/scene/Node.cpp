@@ -317,6 +317,12 @@ render::Box Tree::contentBounds() const {
   return bounds;
 }
 
+BufferNode::~BufferNode() {
+  for (Output *output : outputs_)
+    std::erase(output->shown_, this);
+  damage();
+}
+
 void BufferNode::setBuffer(std::shared_ptr<gfx::Buffer> buffer,
                            const Region *damaged) {
   acquire_.reset();

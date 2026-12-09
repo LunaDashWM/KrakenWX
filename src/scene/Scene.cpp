@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <utility>
 
 namespace kwx::scene {
 
@@ -184,6 +185,10 @@ Output::Output(Scene &scene) : scene_(&scene) {
 
 Output::~Output() {
   destroying.emit();
+  for (BufferNode *node : std::exchange(shown_, {})) {
+    std::erase(node->outputs_, this);
+    node->outputLeave.emit(*this);
+  }
   if (scene_)
     std::erase(scene_->outputs_, this);
 }
@@ -329,10 +334,30 @@ std::shared_ptr<gfx::Buffer> Output::scanoutCandidate() const {
 }
 
 void Output::sendFrameDone() {
+  std::vector<BufferNode *> shown;
   for (const Entry &entry : collect())
     if (entry.part == Entry::Part::Content)
-      forEachBuffer(*entry.node,
-                    [&](BufferNode &node) { node.frameDone.emit(*this); });
+      forEachBuffer(*entry.node, [&](BufferNode &node) {
+        if (std::ranges::find(shown, &node) == shown.end())
+          shown.push_back(&node);
+      });
+  const std::vector<BufferNode *> before = std::exchange(shown_, shown);
+  // Signals may change the scene: each node is looked for again first.
+  for (BufferNode *node : before)
+    if (std::ranges::find(shown, node) == shown.end() &&
+        std::ranges::find(node->outputs_, this) != node->outputs_.end()) {
+      std::erase(node->outputs_, this);
+      node->outputLeave.emit(*this);
+    }
+  for (BufferNode *node : shown)
+    if (std::ranges::find(shown_, node) != shown_.end() &&
+        std::ranges::find(node->outputs_, this) == node->outputs_.end()) {
+      node->outputs_.push_back(this);
+      node->outputEnter.emit(*this);
+    }
+  for (BufferNode *node : std::vector(shown_))
+    if (std::ranges::find(shown_, node) != shown_.end())
+      node->frameDone.emit(*this);
 }
 
 Scene::Scene() : root_(new Tree(*this)) {}

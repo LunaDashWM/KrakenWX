@@ -44,9 +44,25 @@ struct OutputProtocol {
   }
 };
 
+namespace {
+// Every output global, for showing().
+std::vector<OutputGlobal *> &globals() {
+  static std::vector<OutputGlobal *> all;
+  return all;
+}
+} // namespace
+
 OutputGlobal::OutputGlobal(wl_display *display, OutputInfo info)
     : display_(display), info_(std::move(info)) {
   wl_list_init(&resources_);
+  globals().push_back(this);
+}
+
+OutputGlobal *OutputGlobal::showing(const scene::Output &output) {
+  for (OutputGlobal *global : globals())
+    if (global->sceneOutput_ == &output)
+      return global;
+  return nullptr;
 }
 
 std::unique_ptr<OutputGlobal> OutputGlobal::create(Display &display,
@@ -65,6 +81,7 @@ OutputGlobal *OutputGlobal::from(wl_resource *resource) {
 
 OutputGlobal::~OutputGlobal() {
   destroying.emit();
+  std::erase(globals(), this);
   detach(&resources_);
   // Clients may still bind it until they see the removal.
   wl_global_remove(global_);

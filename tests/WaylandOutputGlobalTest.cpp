@@ -2,6 +2,7 @@
 
 #include "krakenwx/wayland/server/OutputGlobal.hpp"
 #include "krakenwx/wayland/server/Surface.hpp"
+#include "krakenwx/wayland/server/SurfaceTree.hpp"
 #include "krakenwx/wayland/server/protocols/FractionalScale.hpp"
 #include "krakenwx/wayland/server/protocols/PresentationTime.hpp"
 #include "krakenwx/wayland/server/protocols/XdgOutput.hpp"
@@ -19,6 +20,7 @@ using kwx::test::Client;
 namespace {
 
 struct Seen {
+  wl_output *entered = nullptr;
   wl_output *output = nullptr;
   zxdg_output_manager_v1 *xdgManager = nullptr;
   wp_presentation *presentation = nullptr;
@@ -79,7 +81,10 @@ const wp_fractional_scale_v1_listener kFractional = {
 };
 
 const wl_surface_listener kSurface = {
-    .enter = [](void *, wl_surface *, wl_output *) {},
+    .enter =
+        [](void *data, wl_surface *, wl_output *output) {
+          static_cast<Seen *>(data)->entered = output;
+        },
     .leave = [](void *, wl_surface *, wl_output *) {},
     .preferred_buffer_scale =
         [](void *data, wl_surface *, std::int32_t scale) {
@@ -130,6 +135,12 @@ int main() {
   KWX_CHECK(compositor && xdgOutput && presentation && fractional && output);
   const auto socket = display->addSocket();
 
+  scene::Scene scene;
+  scene::Output shown(scene);
+  shown.setSize(1920, 1080);
+  shown.setScale(1.5);
+  output->setSceneOutput(&shown);
+  std::unique_ptr<SurfaceTree> tree;
   Surface *surface = nullptr;
   auto added =
       compositor->newSurface.connect([&](Surface &s) { surface = &s; });
@@ -201,6 +212,7 @@ int main() {
               seen.synced == seen.output &&
               (seen.flags & WP_PRESENTATION_FEEDBACK_KIND_VSYNC));
     KWX_CHECK(seen.preferred == 180 && seen.bufferScale == 2);
+    KWX_CHECK(seen.entered == seen.output);
     KWX_CHECK(seen.x == 100 && seen.logicalX == 100);
     // Content replaced before it was shown is discarded.
     wp_presentation_feedback_add_listener(
@@ -217,18 +229,22 @@ int main() {
     if (step != 1)
       return;
     KWX_CHECK(surface);
-    surface->setPreferredScale(1.5);
+    // Shown on the output: the surface enters it and takes its scale.
+    tree = std::make_unique<SurfaceTree>(*surface, scene.root());
+    shown.sendFrameDone();
+    KWX_CHECK(surface->preferredScale() == 1.5);
     presentation->submitted(*surface, *output);
-    Presentation shown;
-    shown.when = anim::Clock::now();
-    shown.sequence = 7;
-    shown.refresh = std::chrono::milliseconds(16);
-    shown.vsync = true;
-    presentation->presented(*output, shown);
+    Presentation presented;
+    presented.when = anim::Clock::now();
+    presented.sequence = 7;
+    presented.refresh = std::chrono::milliseconds(16);
+    presented.vsync = true;
+    presentation->presented(*output, presented);
     OutputInfo moved = output->info();
     moved.x = 100;
     output->update(moved);
   });
   clientThread.join();
+  tree.reset();
   output.reset();
 }

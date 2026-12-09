@@ -82,7 +82,9 @@ public:
   // The buffer to scan out instead of compositing, when one opaque buffer
   // covers the whole output untouched.
   std::shared_ptr<gfx::Buffer> scanoutCandidate() const;
-  // Emits frameDone on every buffer node it shows.
+  // After a frame was submitted: emits frameDone on every buffer node it
+  // shows, and outputEnter or outputLeave on those it shows first or no
+  // longer.
   void sendFrameDone();
 
   // Damage appeared while there was none.
@@ -91,6 +93,7 @@ public:
 
 private:
   friend Scene;
+  friend BufferNode;
   void add(const Rect &rect);
 
   Scene *scene_;
@@ -104,6 +107,8 @@ private:
   const Node *excluded_ = nullptr;
   Region damage_;
   std::array<Region, 3> history_;
+  // The buffer nodes its last submitted frame showed.
+  std::vector<BufferNode *> shown_;
 };
 
 class Scene {

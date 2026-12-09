@@ -1,5 +1,7 @@
 #include "krakenwx/wayland/server/SurfaceTree.hpp"
 
+#include "krakenwx/wayland/server/OutputGlobal.hpp"
+
 #include <algorithm>
 #include <ctime>
 
@@ -33,10 +35,32 @@ SurfaceTree::SurfaceTree(Surface &surface, scene::Tree &parent)
     if (surface_)
       surface_->sendFrameDone(monotonicMilliseconds());
   });
+  outputEnter_ = node_.outputEnter.connect(
+      [this](scene::Output &output) { outputChanged(output, true); });
+  outputLeave_ = node_.outputLeave.connect(
+      [this](scene::Output &output) { outputChanged(output, false); });
   for (Subsurface *subsurface : surface.stack())
     if (subsurface)
       add(*subsurface);
   update();
+}
+
+void SurfaceTree::outputChanged(scene::Output &output, bool entered) {
+  if (!surface_)
+    return;
+  if (OutputGlobal *global = OutputGlobal::showing(output))
+    for (wl_resource *resource : global->resources(surface_->client())) {
+      if (entered)
+        surface_->sendEnter(resource);
+      else
+        surface_->sendLeave(resource);
+    }
+  // Off every output, it keeps the scale it had.
+  float scale = 0;
+  for (const scene::Output *shown : node_.outputs())
+    scale = std::max(scale, shown->scale());
+  if (scale > 0)
+    surface_->setPreferredScale(scale);
 }
 
 SurfaceTree::~SurfaceTree() = default;

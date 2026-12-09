@@ -348,10 +348,56 @@ template <typename Renderer> void effects(gfx::Device &device) {
   }
 }
 
+// Buffer nodes learn which outputs' frames show them.
+void presence() {
+  Scene scene;
+  auto left = std::make_unique<Output>(scene);
+  left->setSize(100, 100);
+  Output right(scene);
+  right.setPosition(100, 0);
+  right.setSize(100, 100);
+  right.setScale(2);
+  BufferNode node(scene.root());
+  node.setBuffer(solid(20, {255, 0, 0, 255}));
+  node.setPosition(90, 10);
+  std::vector<std::pair<const Output *, bool>> events;
+  auto onEnter = node.outputEnter.connect(
+      [&](Output &output) { events.emplace_back(&output, true); });
+  auto onLeave = node.outputLeave.connect(
+      [&](Output &output) { events.emplace_back(&output, false); });
+  left->sendFrameDone();
+  right.sendFrameDone();
+  KWX_CHECK(node.outputs().size() == 2 && events.size() == 2);
+  // Moved off the left output: it leaves with that output's next frame.
+  node.setPosition(120, 10);
+  right.sendFrameDone();
+  KWX_CHECK(events.size() == 2);
+  left->sendFrameDone();
+  KWX_CHECK(events.size() == 3 && events.back().first == left.get() &&
+            !events.back().second);
+  KWX_CHECK(node.outputs() == std::vector<Output *>{&right});
+  // Hidden, then the output goes.
+  node.setPosition(10, 10);
+  left->sendFrameDone();
+  KWX_CHECK(node.outputs().size() == 2);
+  left.reset();
+  KWX_CHECK(node.outputs() == std::vector<Output *>{&right} &&
+            !events.back().second);
+  {
+    BufferNode gone(scene.root());
+    gone.setBuffer(solid(4, {0, 0, 0, 255}));
+    gone.setPosition(110, 0);
+    right.sendFrameDone();
+  }
+  // A node destroyed is forgotten.
+  right.sendFrameDone();
+}
+
 } // namespace
 
 int main() {
   logic();
+  presence();
   auto device = gfx::Device::openRenderNode();
   if (!device) {
     std::fprintf(stderr, "no render node, skipping\n");

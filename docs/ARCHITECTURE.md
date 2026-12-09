@@ -174,10 +174,12 @@ repaint only their damage, composes in FP16 linear light when the output has an 
 and captures any subtree into a thumbnail. `Graphics` is a renderer and its painter with the API (GLES or
 Vulkan) chosen at run time. `BufferNode::requestFrame` asks the outputs showing a node for
 a frame when nothing changed, for clients that wait on a frame callback. `Snapshot` copies a subtree keeping its buffers
-locked. `Scene::nodeAt` hit-tests through transforms and clips. An output can leave out one
+locked. After each submitted frame an output tells its buffer nodes whether they are
+newly shown there or no longer (`outputEnter`/`outputLeave`). `Scene::nodeAt` hit-tests through transforms and clips. An output can leave out one
 of the root's children (what it shows on a plane instead): the tree is not collected
 there and its damage does not reach it. `SurfaceTree` (a surface
-and its subsurfaces) comes with the Wayland server, and `ShellSurfaceTree` adds an xdg or
+and its subsurfaces, told through `wl_surface.enter`/`leave` which outputs' frames showed
+them, taking the largest of their scales as preferred) comes with the Wayland server, and `ShellSurfaceTree` adds an xdg or
 layer surface's popups, nested, configured inside the popup bounds the compositor gives
 (an output's area), placed from their geometry and shown while mapped.
 

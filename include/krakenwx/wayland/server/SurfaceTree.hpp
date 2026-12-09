@@ -10,7 +10,9 @@ namespace kwx::wayland {
 
 // A surface and its subsurfaces in the scene, kept in step with their
 // commits. The surface's node carries the Surface in `data` for hit-tests;
-// frame callbacks go out when a frame showing it is submitted.
+// frame callbacks go out when a frame showing it is submitted. Surfaces are
+// told which outputs (with an OutputGlobal) show them, and take the largest
+// of their scales as preferred.
 class SurfaceTree {
 public:
   SurfaceTree(Surface &surface, scene::Tree &parent);
@@ -32,6 +34,7 @@ private:
   void add(Subsurface &subsurface);
   void update();
   void restack();
+  void outputChanged(scene::Output &output, bool entered);
 
   Surface *surface_;
   scene::Tree tree_;
@@ -41,6 +44,8 @@ private:
   Signal<Subsurface &>::Connection newSubsurface_;
   Signal<>::Connection destroying_;
   Signal<scene::Output &>::Connection frameDone_;
+  Signal<scene::Output &>::Connection outputEnter_;
+  Signal<scene::Output &>::Connection outputLeave_;
 };
 
 } // namespace kwx::wayland

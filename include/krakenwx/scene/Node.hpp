@@ -148,7 +148,7 @@ private:
 class BufferNode final : public Node {
 public:
   explicit BufferNode(Tree &parent) : Node(Kind::Buffer, &parent) {}
-  ~BufferNode() override { damage(); }
+  ~BufferNode() override;
 
   const std::shared_ptr<gfx::Buffer> &buffer() const { return lock_.shared(); }
   // Shows `buffer` (null to show nothing). `damage`, in buffer pixels, says
@@ -200,11 +200,18 @@ public:
   // After a frame showing it on `output` was submitted; clients get frame
   // callbacks from it.
   Signal<Output &> frameDone;
+  // The outputs whose last submitted frame showed it.
+  const std::vector<Output *> &outputs() const { return outputs_; }
+  // A submitted frame of `output` showed it first, or no longer does (or the
+  // output went).
+  Signal<Output &> outputEnter;
+  Signal<Output &> outputLeave;
   // When a frame sampling it was submitted, with that frame's sync file; the
   // buffer may be reused once it signals.
   Signal<int> sampled;
 
 private:
+  friend Output;
   friend Snapshot;
   gfx::BufferLock lock_;
   UniqueFd acquire_;
@@ -218,6 +225,7 @@ private:
   Region opaque_;
   std::optional<Region> inputRegion_;
   Region pendingUpload_;
+  std::vector<Output *> outputs_;
 };
 
 // A solid, optionally rounded, rectangle.

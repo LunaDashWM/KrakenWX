@@ -2,6 +2,7 @@
 
 #include "krakenwx/core/Matrix.hpp"
 #include "krakenwx/core/Signal.hpp"
+#include "krakenwx/scene/Scene.hpp"
 #include "krakenwx/wayland/output/Output.hpp"
 #include "krakenwx/wayland/server/Display.hpp"
 
@@ -52,6 +53,13 @@ public:
   // Sends `done` to `resource` (wl_output v2 and later).
   void sendDone(wl_resource *resource) const;
 
+  // The part of the scene the output shows: surfaces shown there are told
+  // they entered it.
+  const scene::Output *sceneOutput() const { return sceneOutput_; }
+  void setSceneOutput(const scene::Output *output) { sceneOutput_ = output; }
+  // The global for the output showing `output`; nullptr when none is.
+  static OutputGlobal *showing(const scene::Output &output);
+
   // A client bound it, before `done`: extensions send their part.
   Signal<wl_resource *> bound;
   // update() changed it, before `done`.
@@ -67,6 +75,7 @@ private:
   wl_global *global_ = nullptr;
   OutputInfo info_;
   wl_list resources_;
+  const scene::Output *sceneOutput_ = nullptr;
 };
 
 } // namespace kwx::wayland

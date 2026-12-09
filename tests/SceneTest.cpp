@@ -183,6 +183,13 @@ template <typename Renderer> void paint(gfx::Device &device) {
   KWX_CHECK(near({green[0], green[1], green[2], green[3]}, {0, 255, 0, 255}));
   KWX_CHECK(near({blue[0], blue[1], blue[2], blue[3]}, {0, 0, 255, 255}));
 
+  // A screenshot into memory, the output's damage left alone.
+  auto screenshot = gfx::MemoryBuffer::create(size, size, DRM_FORMAT_ABGR8888);
+  KWX_CHECK(painter.read(output, *screenshot));
+  const auto *shot = screenshot->data() + 44 * screenshot->stride() + 44 * 4;
+  KWX_CHECK(near({shot[0], shot[1], shot[2], shot[3]}, {0, 0, 255, 255}));
+  KWX_CHECK(!output.needsFrame());
+
   // Only what changed is repainted into the same buffer.
   surface.setPosition(4, 4);
   KWX_CHECK(output.damage().bounds() == Rect(20, 20, 28, 28));

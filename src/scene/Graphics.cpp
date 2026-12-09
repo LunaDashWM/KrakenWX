@@ -33,6 +33,9 @@ public:
   bool capture(const Node &node, gfx::MemoryBuffer &into) override {
     return painter_.capture(node, into);
   }
+  bool read(Output &output, gfx::MemoryBuffer &into) override {
+    return painter_.read(output, into);
+  }
 
 private:
   Api api_;

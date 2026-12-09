@@ -171,7 +171,8 @@ dmabuf covers the output texel for texel. `Painter<Renderer>` paints outputs wit
 renderer: it culls what opaque nodes hide, renders trees that need it (group opacity over
 several leaves, rounded or non-rectilinear clips, or `setLayer`) into cached layers that
 repaint only their damage, composes in FP16 linear light when the output has an encoding,
-and captures any subtree into a thumbnail. `Graphics` is a renderer and its painter with the API (GLES or
+and captures any subtree into a thumbnail, or an output into memory for screenshots on GPUs that
+cannot render into linear buffers. `Graphics` is a renderer and its painter with the API (GLES or
 Vulkan) chosen at run time. `BufferNode::requestFrame` asks the outputs showing a node for
 a frame when nothing changed, for clients that wait on a frame callback. `Snapshot` copies a subtree keeping its buffers
 locked. After each submitted frame an output tells its buffer nodes whether they are

@@ -33,6 +33,7 @@ public:
   virtual std::optional<UniqueFd>
   paint(Output &output, const gfx::BufferLock &target, int age) = 0;
   virtual bool capture(const Node &node, gfx::MemoryBuffer &into) = 0;
+  virtual bool read(Output &output, gfx::MemoryBuffer &into) = 0;
 
 protected:
   Graphics() = default;

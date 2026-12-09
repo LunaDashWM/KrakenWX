@@ -33,6 +33,10 @@ public:
   // Draws `node`'s subtree, its own transform left out, scaled to fill `into`
   // (ABGR8888): thumbnails and previews. Waits for the GPU.
   bool capture(const Node &node, gfx::MemoryBuffer &into);
+  // Draws what `output` shows into `into` (ABGR8888, the output's size), in
+  // sRGB, leaving its damage alone: screenshots, into memory on GPUs that
+  // cannot render into linear buffers. Waits for the GPU.
+  bool read(Output &output, gfx::MemoryBuffer &into);
 
 private:
   using Texture =

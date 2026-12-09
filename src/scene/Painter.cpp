@@ -792,6 +792,29 @@ bool Painter<Renderer>::capture(const Node &node, gfx::MemoryBuffer &into) {
   return read;
 }
 
+template <typename Renderer>
+bool Painter<Renderer>::read(Output &output, gfx::MemoryBuffer &into) {
+  if (into.width() != output.width() || into.height() != output.height())
+    return false;
+  auto texture =
+      renderer_.createTexture(output.width(), output.height(), false);
+  if (!texture)
+    return false;
+  State &state = this->state(output);
+  ++frame_;
+  const auto entries = output.collect();
+  const Rect whole(0, 0, output.width(), output.height());
+  const Region damage(whole);
+  prepare(state, entries, output.scale(), false, damage, whole);
+  auto pass = renderer_.begin(*texture, damage);
+  if (!pass)
+    return false;
+  const auto sampled = draw(pass, state, entries, damage, background_, false);
+  const bool read = pass.read(whole, into);
+  submit(pass, sampled);
+  return read;
+}
+
 template class Painter<render::gles::Renderer>;
 template class Painter<render::vulkan::Renderer>;
 

@@ -34,6 +34,7 @@ public:
 
   Output &output() const { return output_; }
   scene::Output &sceneOutput() { return sceneOutput_; }
+  const scene::Output &sceneOutput() const { return sceneOutput_; }
   const Config &config() const { return config_; }
   // Whether `config` could be applied.
   bool test(const Config &config);

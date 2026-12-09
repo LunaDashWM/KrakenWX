@@ -203,7 +203,8 @@ void WindowManager::watchProperties(xcb_window_t window) {
 
 void WindowManager::created(xcb_window_t window, int x, int y, int width,
                             int height, bool overrideRedirect) {
-  if (window == wmWindow_ || find(window))
+  if (window == wmWindow_ || find(window) ||
+      std::ranges::find(ignored_, window) != ignored_.end())
     return;
   const std::uint32_t mask =
       XCB_EVENT_MASK_PROPERTY_CHANGE | XCB_EVENT_MASK_FOCUS_CHANGE;
@@ -232,6 +233,11 @@ void WindowManager::created(xcb_window_t window, int x, int y, int width,
     writeClientLists();
   }
   windowAdded(w);
+}
+
+void WindowManager::ignore(xcb_window_t window) {
+  ignored_.push_back(window);
+  destroyed(window);
 }
 
 void WindowManager::destroyed(xcb_window_t window) {

@@ -2,6 +2,7 @@
 
 #include "krakenwx/core/Log.hpp"
 #include "krakenwx/x11/connection/Connection.hpp"
+#include "krakenwx/x11/wm/WindowManager.hpp"
 
 #include <xcb/composite.h>
 #include <xcb/randr.h>
@@ -12,9 +13,10 @@
 
 namespace kwx::x11 {
 
-std::unique_ptr<Output> Output::create(Connection &connection) {
+std::unique_ptr<Output> Output::create(Connection &connection,
+                                       WindowManager &windowManager) {
   std::unique_ptr<Output> self(new Output(connection));
-  if (!self->init())
+  if (!self->init(windowManager))
     return nullptr;
   return self;
 }
@@ -26,7 +28,7 @@ Output::~Output() {
                                        connection_.screen()->root);
 }
 
-bool Output::init() {
+bool Output::init(WindowManager &windowManager) {
   xcb_connection_t *c = connection_.native();
   const xcb_screen_t *screen = connection_.screen();
   device_ = gfx::Device::openRenderNode(xproto::dri3Device(c, screen->root));
@@ -45,6 +47,7 @@ bool Output::init() {
     return false;
   overlay_ = overlay->overlay_win;
   std::free(overlay);
+  windowManager.ignore(overlay_);
   // Input goes through it to the windows below.
   const xcb_xfixes_region_t none = xcb_generate_id(c);
   xcb_xfixes_create_region(c, none, 0, nullptr);

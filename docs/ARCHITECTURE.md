@@ -379,8 +379,9 @@ the scene draws, renamed when the window is resized. Damage reports what the cli
 fails while another window manager or compositor runs.
 
 `output/` is the screen: the Composite overlay window, with an empty input shape so input
-reaches the windows below. Frames are presented with xproto's `PresentTarget` and timed
-by Present. RandR reports the screen size and its monitors.
+reaches the windows below, which the window manager is told to leave alone. Frames are
+presented with xproto's `PresentTarget` and timed by Present. RandR reports the screen size
+and its monitors.
 
 `input/` follows input the X server delivers to clients. XI2 raw events on the root report
 pointer motion (the position is queried once per batch) and buttons. XKB keeps the core

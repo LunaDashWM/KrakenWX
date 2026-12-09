@@ -62,6 +62,9 @@ public:
   // The window manager's own window: selections, _NET_SUPPORTING_WM_CHECK.
   xcb_window_t wmWindow() const { return wmWindow_; }
   Window *find(xcb_window_t window) const;
+  // A window of the compositor's own that is no client (Composite's
+  // overlay): forgotten now if it was seen, and never taken.
+  void ignore(xcb_window_t window);
   // Every top-level window, in no order.
   std::vector<Window *> windows() const;
   Window *focused() const { return focused_; }
@@ -117,6 +120,7 @@ private:
   // Managed windows, oldest first and bottom to top.
   std::vector<xcb_window_t> clients_;
   std::vector<xcb_window_t> stacking_;
+  std::vector<xcb_window_t> ignored_;
   Window *focused_ = nullptr;
 };
 

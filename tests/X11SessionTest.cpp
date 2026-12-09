@@ -35,7 +35,7 @@ int main() {
     KWX_CHECK(other && !x11::WindowManager::create(*other));
   }
 
-  auto output = x11::Output::create(*connection);
+  auto output = x11::Output::create(*connection, *wm);
   KWX_CHECK(output && output->width() == 800 && output->height() == 600);
   KWX_CHECK(!output->monitors().empty());
   auto input = x11::Input::create(*connection);
@@ -57,6 +57,8 @@ int main() {
   output->requestFrame();
   run([&] { return frames == 1 && presented == 1; });
   KWX_CHECK(frames == 1 && presented == 1);
+  // The overlay is the compositor's, never a client.
+  KWX_CHECK(!wm->find(output->overlay()) && wm->windows().empty());
 
   // A client window, composited.
   xcb_connection_t *client =

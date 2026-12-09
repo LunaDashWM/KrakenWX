@@ -11,6 +11,7 @@
 namespace kwx::x11 {
 
 class Connection;
+class WindowManager;
 
 // A RandR monitor: a part of the screen.
 struct Monitor {
@@ -27,7 +28,9 @@ struct Monitor {
 // presented with DRI3 and Present and timed by Present, laid out by RandR.
 class Output {
 public:
-  static std::unique_ptr<Output> create(Connection &connection);
+  // The window manager leaves the overlay alone.
+  static std::unique_ptr<Output> create(Connection &connection,
+                                        WindowManager &windowManager);
   ~Output();
   Output(const Output &) = delete;
   Output &operator=(const Output &) = delete;
@@ -55,7 +58,7 @@ public:
 
 private:
   explicit Output(Connection &connection) : connection_(connection) {}
-  bool init();
+  bool init(WindowManager &windowManager);
   void readMonitors();
 
   Connection &connection_;

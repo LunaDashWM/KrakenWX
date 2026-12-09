@@ -24,7 +24,7 @@ inhibitors, idle notify and inhibit, text input, input method and virtual
 keyboard, explicit sync, FIFO, commit timing, alpha modifier, tearing
 control, content type, cursor shape, security context,
 foreign toplevel list and management, workspaces, screen capture
-(ext image copy capture, wlr screencopy), background blur, DRM leases, libinput devices, session, output model, and DRM, headless and nested Wayland
+(ext image copy capture, wlr screencopy), background blur, DRM leases, libinput devices, session, output model, and DRM, headless, nested Wayland and nested X11
 backends; the X11 connection. The rest follows the migration order
 in that document.
 

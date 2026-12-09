@@ -299,6 +299,15 @@ has none. The window's size follows the host's configure, and close removes the 
 Host input arrives through `NestedInput`, a plain set of signals that the X11 nested
 backend shares, so a compositor feeds both into its seat the same way.
 
+`backend/x11` does the same in an X server. Each buffer becomes a DRI3 pixmap, cached
+until the buffer goes, and is shown with PresentPixmap. The pixmap is held until
+IdleNotify, and the damage is sent as an XFixes region. CompleteNotify drives `presented`,
+and NotifyMSC wakes a frame when nothing is in flight. Tearing maps to Present's async
+option. The keymap comes from xkbcommon-x11, keys and the pointer from XInput 2.2, and the
+host cursor is hidden so that the scene draws its own. ConfigureNotify resizes the output,
+and WM_DELETE_WINDOW removes it. The test runs a rootful Xwayland on a KrakenWX host
+inside the test, listening only on a socket in the private runtime directory.
+
 ### x11 session
 `connection/` connects to Xorg and requires Composite, Damage, XFixes, Present, RandR,
 XInput2, DRI3, SYNC and Shape. `wm/` is the window manager (substructure redirect,
@@ -439,7 +448,7 @@ sync, shape, xkb, icccm, ewmh, res, and xkbcommon-x11.
 ## Migration in LunaDash
 
 LunaDash keeps building against wlroots until KrakenWX covers a whole layer. Order: core
-and gfx; renderers; scene with layers, snapshots and effects; animation engine; Wayland session output with the DRM, headless and nested Wayland backends;
+and gfx; renderers; scene with layers, snapshots and effects; animation engine; Wayland session output with the DRM, headless and nested Wayland and X11 backends;
 surfaces and xdg-shell; seat and input; the remaining protocols; XWayland; then the X11
 session. Each step lands behind LunaDash's existing component boundaries
 (`OutputComponent`, `XdgShellComponent`, `PointerComponent`, …), not through a wlroots

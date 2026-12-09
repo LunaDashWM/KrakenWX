@@ -1,6 +1,7 @@
 #include "krakenwx/wayland/backend/wayland/WaylandBackend.hpp"
 
 #include "krakenwx/core/Log.hpp"
+#include "wayland/backend/NestedDevice.hpp"
 
 #include "linux-dmabuf-v1-client-protocol.h"
 #include "presentation-time-client-protocol.h"
@@ -8,11 +9,9 @@
 #include "xdg-shell-client-protocol.h"
 
 #include <drm_fourcc.h>
-#include <fcntl.h>
 #include <sys/mman.h>
 #include <unistd.h>
 #include <wayland-client.h>
-#include <xf86drm.h>
 
 #include <algorithm>
 #include <cstring>
@@ -652,21 +651,6 @@ const wl_registry_listener kRegistry = {
         },
     .global_remove = [](void *, wl_registry *, std::uint32_t) {},
 };
-
-// The render node of `device`, falling back to the first one.
-std::unique_ptr<gfx::Device> openDevice(dev_t device) {
-  drmDevice *dev = nullptr;
-  if (device && drmGetDeviceFromDevId(device, 0, &dev) == 0) {
-    UniqueFd fd;
-    if (dev->available_nodes & (1 << DRM_NODE_RENDER))
-      fd = UniqueFd(open(dev->nodes[DRM_NODE_RENDER], O_RDWR | O_CLOEXEC));
-    drmFreeDevice(&dev);
-    if (fd)
-      if (auto result = gfx::Device::create(std::move(fd)))
-        return result;
-  }
-  return gfx::Device::openRenderNode();
-}
 
 } // namespace
 

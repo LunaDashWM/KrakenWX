@@ -124,9 +124,10 @@ bool needsLayer(const Tree &tree, const Mat4 &toTarget) {
 }
 
 void collect(const Tree &tree, const Mat4 &toTarget, const Rect &bounds,
-             std::vector<Entry> &entries) {
+             std::vector<Entry> &entries, const Node *skip) {
   for (const Node *child : tree.children())
-    visit(*child, toTarget, 1, std::nullopt, bounds, entries);
+    if (child != skip)
+      visit(*child, toTarget, 1, std::nullopt, bounds, entries);
 }
 
 render::Quad leafQuad(const Node &leaf, const Mat3 &matrix) {
@@ -241,6 +242,14 @@ void Output::add(const Rect &rect) {
 
 void Output::damageWhole() { add(Rect(0, 0, width_, height_)); }
 
+void Output::setExcluded(const Node *rootChild) {
+  if (excluded_ == rootChild)
+    return;
+  excluded_ = rootChild;
+  // Rare (a cursor plane appearing or failing): repaint it all.
+  damageWhole();
+}
+
 void Output::damageLayout(const render::Box &box) {
   add(project(layoutToBuffer().plane(), box));
 }
@@ -270,7 +279,7 @@ std::vector<Entry> Output::collect() const {
   std::vector<Entry> entries;
   if (scene_)
     scene::collect(scene_->root(), layoutToBuffer(),
-                   Rect(0, 0, width_, height_), entries);
+                   Rect(0, 0, width_, height_), entries, excluded_);
   return entries;
 }
 
@@ -335,9 +344,10 @@ Scene::~Scene() {
   root_.reset();
 }
 
-void Scene::damage(const render::Box &box) {
+void Scene::damage(const render::Box &box, const Node *from) {
   for (Output *output : outputs_)
-    output->damageLayout(box);
+    if (!from || output->excluded_ != from)
+      output->damageLayout(box);
 }
 
 namespace {

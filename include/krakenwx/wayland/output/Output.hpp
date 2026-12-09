@@ -149,6 +149,9 @@ struct OutputCapabilities {
   bool tearing = false;
   bool hdr = false;
   bool cursorPlane = false;
+  // The size of cursor plane buffers; 0 for any.
+  int cursorWidth = 0;
+  int cursorHeight = 0;
   bool gamma = false;
   bool colorMatrix = false;
 };

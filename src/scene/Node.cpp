@@ -152,13 +152,17 @@ void Node::damageSubtree() const {
 void Node::damage(const render::Box &box) const {
   render::Box area = box;
   const Node *node = this;
+  // The root's child it comes from.
+  const Node *from = nullptr;
   while (!area.empty()) {
     Tree *parent = node->parent_;
     if (!parent) {
       if (auto *scene = static_cast<const Tree *>(node)->scene_)
-        scene->damage(area);
+        scene->damage(area, from);
       return;
     }
+    if (!parent->parent_)
+      from = node;
     area = mapBox(node->localMatrix(), area);
     if (!parent->contentDamaged.empty())
       parent->contentDamaged.emit(area);

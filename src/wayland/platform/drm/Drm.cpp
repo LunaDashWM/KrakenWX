@@ -330,6 +330,10 @@ private:
         }
       break;
     }
+    if (capabilities_.cursorPlane) {
+      capabilities_.cursorWidth = kms_.cursorWidth();
+      capabilities_.cursorHeight = kms_.cursorHeight();
+    }
     capabilities_.tearing = kms_.asyncFlips();
     capabilities_.hdr = maxLuminance_ > 0 && props_.id("HDR_OUTPUT_METADATA") &&
                         props_.enumValue("Colorspace", "BT2020_RGB");

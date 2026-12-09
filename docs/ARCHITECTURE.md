@@ -174,7 +174,9 @@ repaint only their damage, composes in FP16 linear light when the output has an 
 and captures any subtree into a thumbnail. `Graphics` is a renderer and its painter with the API (GLES or
 Vulkan) chosen at run time. `BufferNode::requestFrame` asks the outputs showing a node for
 a frame when nothing changed, for clients that wait on a frame callback. `Snapshot` copies a subtree keeping its buffers
-locked. `Scene::nodeAt` hit-tests through transforms and clips. `SurfaceTree` (a surface
+locked. `Scene::nodeAt` hit-tests through transforms and clips. An output can leave out one
+of the root's children (what it shows on a plane instead): the tree is not collected
+there and its damage does not reach it. `SurfaceTree` (a surface
 and its subsurfaces) comes with the Wayland server.
 
 ### wayland session
@@ -278,7 +280,12 @@ tools and pads.
 `output/` applies `OutputState` atomically (test, then commit) and schedules frames in
 three present modes: vsync, async (tearing) and adaptive (VRR).
 `predictPresentation()` gives the vblank a frame committed now will reach, which is the
-time animations are evaluated at. `SceneOutput` shows a scene on an output: it picks
+time animations are evaluated at. `Cursor` is the pointer's image
+at a layout position: an XCursor (`gfx::CursorTheme` reads themes, their inherited themes
+and CSS-to-X name aliases, at the nearest nominal size, animated) or a client's cursor
+surface. Where an output has a cursor plane and the image fits its scale exactly, a linear
+dmabuf copy goes on the plane and that output leaves the cursor's tree out; elsewhere it
+is drawn in the scene. `SceneOutput` shows a scene on an output: it picks
 a format both the renderer and the plane take, renders into a swapchain when the scene
 changed there (only frame callbacks go out otherwise), commits the frame with its fence,
 and applies a mode, scale, transform and layout position as one test-then-commit.

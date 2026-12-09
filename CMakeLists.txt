@@ -84,6 +84,7 @@ add_library(krakenwx-common
     src/core/UniqueFd.cpp
     src/gfx/Buffer.cpp
     src/gfx/Device.cpp
+    src/gfx/CursorTheme.cpp
     src/gfx/Format.cpp
     src/gfx/Swapchain.cpp
     src/gfx/SyncTimeline.cpp
@@ -167,6 +168,7 @@ if(KRAKENWX_WAYLAND)
         src/wayland/platform/wayland/WaylandPlatform.cpp
         src/wayland/platform/x11/X11Platform.cpp
         src/wayland/output/Output.cpp
+        src/wayland/output/Cursor.cpp
         src/wayland/output/SceneOutput.cpp
         src/wayland/input/Input.cpp
         src/wayland/seat/CursorShape.cpp

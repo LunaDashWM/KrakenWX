@@ -52,6 +52,11 @@ public:
   const std::optional<render::Encoding> &encoding() const { return encoding_; }
   void setEncoding(std::optional<render::Encoding> encoding);
 
+  // Leaves out one of the root's children (nullptr for none): what is drawn
+  // on the output some other way, such as a cursor on its cursor plane.
+  const Node *excluded() const { return excluded_; }
+  void setExcluded(const Node *rootChild);
+
   // Its area in layout coordinates.
   render::Box layoutBox() const;
   // Layout coordinates to buffer pixels.
@@ -96,6 +101,7 @@ private:
   float scale_ = 1;
   Transform transform_ = Transform::Normal;
   std::optional<render::Encoding> encoding_;
+  const Node *excluded_ = nullptr;
   Region damage_;
   std::array<Region, 3> history_;
 };
@@ -120,8 +126,9 @@ public:
   // through every transform and clip.
   std::optional<Hit> nodeAt(double x, double y) const;
 
-  // Damages `box`, in layout coordinates, on every output.
-  void damage(const render::Box &box);
+  // Damages `box`, in layout coordinates, on every output but those leaving
+  // out `from`, the root's child it comes from.
+  void damage(const render::Box &box, const Node *from = nullptr);
 
 private:
   friend Output;
@@ -131,9 +138,9 @@ private:
 
 // Collects what `tree`'s subtree shows through `toTarget` (the tree's own
 // units to target pixels) inside `bounds`, back to front. Trees needing a
-// layer are entries of their own.
+// layer are entries of their own. `skip` is a child of `tree` left out.
 void collect(const Tree &tree, const Mat4 &toTarget, const Rect &bounds,
-             std::vector<Entry> &entries);
+             std::vector<Entry> &entries, const Node *skip = nullptr);
 
 // What a node shows, in its own units: a leaf's bounds, a tree's clip or
 // content.

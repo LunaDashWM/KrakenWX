@@ -29,8 +29,30 @@ public:
     }
     return std::shared_ptr<GbmBuffer>(new GbmBuffer(bo, std::move(attributes)));
   }
-  ~GbmBuffer() override { gbm_bo_destroy(bo_); }
+  ~GbmBuffer() override {
+    endAccess();
+    gbm_bo_destroy(bo_);
+  }
   const Dmabuf *dmabuf() const override { return &attributes_; }
+  // Linear buffers only: others map through a staging copy, if at all.
+  std::optional<Pixels> beginAccess() override {
+    if (mapping_)
+      return std::nullopt;
+    std::uint32_t stride = 0;
+    void *data =
+        gbm_bo_map(bo_, 0, 0, gbm_bo_get_width(bo_), gbm_bo_get_height(bo_),
+                   GBM_BO_TRANSFER_READ_WRITE, &stride, &mapping_);
+    if (!data) {
+      mapping_ = nullptr;
+      return std::nullopt;
+    }
+    return Pixels{data, attributes_.format, static_cast<int>(stride)};
+  }
+  void endAccess() override {
+    if (mapping_)
+      gbm_bo_unmap(bo_, mapping_);
+    mapping_ = nullptr;
+  }
 
 private:
   GbmBuffer(gbm_bo *bo, Dmabuf attributes)
@@ -39,6 +61,7 @@ private:
 
   gbm_bo *bo_;
   Dmabuf attributes_;
+  void *mapping_ = nullptr;
 };
 
 } // namespace

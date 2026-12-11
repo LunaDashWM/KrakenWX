@@ -23,15 +23,18 @@ std::unique_ptr<Session> Session::create(EventLoop &loop) {
   Session *self = session.get();
   static libseat_seat_listener kListener = {
       .enable_seat =
-          [](libseat *, void *data) {
+          [](libseat *seat, void *data) {
             auto *s = static_cast<Session *>(data);
             s->active_ = true;
+            logInfo("session: %s active", libseat_seat_name(seat));
             s->activeChanged.emit(true);
           },
       .disable_seat =
           [](libseat *seat, void *data) {
             auto *s = static_cast<Session *>(data);
             s->active_ = false;
+            logInfo("session: %s inactive (switched away)",
+                    libseat_seat_name(seat));
             s->activeChanged.emit(false);
             libseat_disable_seat(seat);
           },

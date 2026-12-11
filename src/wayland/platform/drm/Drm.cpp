@@ -13,6 +13,7 @@ extern "C" {
 #include <fcntl.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -131,7 +132,8 @@ class Output final : public wayland::Output {
 public:
   Output(EventLoop &loop, Kms &kms, drmModeConnector *connector, void *events)
       : loop_(loop), kms_(kms), connector_(connector->connector_id),
-        events_(events) {
+        events_(events), tick_(loop.timer([this] { vblank(); })),
+        stats_(loop.timer([this] { logStats(); })) {
     const char *type = drmModeGetConnectorTypeName(connector->connector_type);
     name_ = std::string(type ? type : "Unknown") + "-" +
             std::to_string(connector->connector_type_id);
@@ -175,8 +177,16 @@ public:
       needsConfiguration.emit();
   }
 
+  // The session was switched away: KMS is another master's until
+  // reactivated(), so nothing is committed meanwhile.
+  void suspended() {
+    sessionActive_ = false;
+    tick_->disarm();
+  }
+
   // The session came back: KMS may hold another master's state.
   void reactivated() {
+    sessionActive_ = true;
     flipPending_ = cursorFlip_ = vblankQueued_ = false;
     pending_.reset();
     queued_.reset();
@@ -201,13 +211,25 @@ public:
 
   void scheduleFrame() override {
     frameRequested_ = true;
-    if (flipPending_ || vblankQueued_ || !crtc_)
+    if (flipPending_ || vblankQueued_ || !crtc_ || !sessionActive_)
       return;
+    vblankQueued_ = true;
     std::uint64_t queued = 0;
-    vblankQueued_ = drmCrtcQueueSequence(kms_.fd(), crtc_->id,
-                                         DRM_CRTC_SEQUENCE_RELATIVE |
-                                             DRM_CRTC_SEQUENCE_NEXT_ON_MISS,
-                                         1, &queued, crtc_->id) == 0;
+    if (drmCrtcQueueSequence(kms_.fd(), crtc_->id,
+                             DRM_CRTC_SEQUENCE_RELATIVE |
+                                 DRM_CRTC_SEQUENCE_NEXT_ON_MISS,
+                             1, &queued, crtc_->id) == 0)
+      return;
+    // Without vblank events from the driver, frames follow the refresh
+    // period instead of stopping.
+    if (!tickWarned_) {
+      tickWarned_ = true;
+      logWarning("drm: %s: no vblank events (%s); frames follow a timer",
+                 name_.c_str(), std::strerror(errno));
+    }
+    const auto refresh = period();
+    tick_->armAfter(refresh.count() > 0 ? refresh
+                                        : std::chrono::nanoseconds(16'666'667));
   }
 
   bool setCursor(std::shared_ptr<gfx::Buffer> buffer, int hotspotX,
@@ -243,6 +265,7 @@ public:
 
   void flipped(unsigned sequence, anim::Time when) {
     flipPending_ = cursorFlip_ = false;
+    ++(pending_ ? frames_ : cursorFlips_);
     if (pending_) {
       shown_ = std::move(pending_);
       pending_.reset();
@@ -383,6 +406,8 @@ private:
   }
 
   bool apply(const OutputState &state, bool test) {
+    if (!sessionActive_)
+      return false;
     const bool enabled =
         state.has(OutputState::Enabled) ? state.enabled() : this->enabled();
     const Mode &mode =
@@ -619,13 +644,22 @@ private:
     else if (event)
       flags |= DRM_MODE_PAGE_FLIP_EVENT | DRM_MODE_ATOMIC_NONBLOCK;
     if (drmModeAtomicCommit(kms_.fd(), request.get(), flags, events_) != 0) {
-      if (!test)
+      if (!test) {
+        ++failures_;
         logWarning("drm: %s: commit failed (%s)", name_.c_str(),
                    std::strerror(errno));
+      }
       return false;
     }
     if (test)
       return true;
+    if (!enabled)
+      logInfo("drm: %s: off", name_.c_str());
+    else if (modeset)
+      logInfo("drm: %s: %dx%d@%.3f Hz on CRTC %u", name_.c_str(), mode.width,
+              mode.height, mode.refresh / 1000.0, crtc->id);
+    if (enabled && !stats_->armed())
+      stats_->armAfter(statsInterval_);
 
     if (!enabled) {
       release();
@@ -673,6 +707,7 @@ private:
         return true;
       }
     }
+    ++failures_;
     logWarning("drm: %s: flip failed (%s)", name_.c_str(),
                std::strerror(errno));
     return false;
@@ -690,7 +725,8 @@ private:
 
   // A cursor-only flip, unless a frame is coming that carries the cursor.
   void updateCursor() {
-    if (!crtc_ || !cursor_ || flipPending_ || frameRequested_)
+    if (!crtc_ || !cursor_ || flipPending_ || frameRequested_ ||
+        !sessionActive_)
       return;
     AtomicRequest request(drmModeAtomicAlloc(), &drmModeAtomicFree);
     addCursor(request.get(), *crtc_, *cursor_);
@@ -699,7 +735,24 @@ private:
                             events_) == 0) {
       flipPending_ = cursorFlip_ = true;
       cursorDirty_ = false;
+    } else {
+      ++failures_;
     }
+  }
+
+  // What reached the screen lately: shows a stalled output in the log.
+  void logStats() {
+    logInfo("drm: %s: %u frames, %u cursor moves, %u failed commits in %llds%s",
+            name_.c_str(), frames_, cursorFlips_, failures_,
+            static_cast<long long>(statsInterval_.count()),
+            !enabled()        ? " (off)"
+            : flipPending_    ? " (a flip is pending)"
+            : frameRequested_ ? " (a frame is waiting)"
+                              : "");
+    frames_ = cursorFlips_ = failures_ = 0;
+    // Often at first, then every ten minutes.
+    statsInterval_ = std::min(statsInterval_ * 2, std::chrono::seconds(600));
+    stats_->armAfter(statsInterval_);
   }
 
   void emitFrame() {
@@ -733,6 +786,14 @@ private:
   bool vblankQueued_ = false;
   bool frameRequested_ = false;
   bool modeset_ = false;
+  bool sessionActive_ = true;
+  std::unique_ptr<EventLoop::Timer> tick_;
+  bool tickWarned_ = false;
+  std::unique_ptr<EventLoop::Timer> stats_;
+  std::chrono::seconds statsInterval_{10};
+  unsigned frames_ = 0;
+  unsigned cursorFlips_ = 0;
+  unsigned failures_ = 0;
 
   std::shared_ptr<gfx::Buffer> cursorBuffer_;
   std::uint32_t cursorFramebuffer_ = 0;
@@ -784,14 +845,23 @@ bool Platform::init() {
   if (kms_->crtcs().empty())
     return false;
   // Rendering goes through the render node; KMS imports the dmabufs.
+  std::string renderNode = "the KMS node";
   if (char *node = drmGetRenderDeviceNameFromFd(fd())) {
     device_ = gfx::Device::create(UniqueFd(open(node, O_RDWR | O_CLOEXEC)));
+    if (device_)
+      renderNode = node;
     std::free(node);
   }
   if (!device_)
     device_ = gfx::Device::create(UniqueFd(fcntl(fd(), F_DUPFD_CLOEXEC, 0)));
   if (!device_)
     return false;
+  if (drmVersionPtr version = drmGetVersion(fd())) {
+    logInfo("drm: %s (%s), rendering on %s",
+            card_ ? card_->path().c_str() : "a lease", version->name,
+            renderNode.c_str());
+    drmFreeVersion(version);
+  }
 
   source_ = loop_.watch(fd(), EventLoop::Readable, [this](std::uint32_t) {
     drmEventContext context{};
@@ -822,7 +892,8 @@ bool Platform::init() {
     active_ = session_->activeChanged.connect(
         [this](bool active) { activeChanged(active); });
     changed_ = session_->gpuChanged.connect([this](dev_t id) {
-      if (id == card_->id())
+      // Switched away, the session scans again when it comes back.
+      if (id == card_->id() && session_->active())
         scan();
     });
   }
@@ -877,6 +948,8 @@ void Platform::scan() {
       } else {
         outputs_.push_back(
             std::make_unique<Output>(loop_, *kms_, connector, this));
+        logInfo("drm: %s connected: %s", outputs_.back()->name().c_str(),
+                outputs_.back()->description().c_str());
         if (started_)
           newOutput.emit(*outputs_.back());
       }
@@ -885,8 +958,11 @@ void Platform::scan() {
   }
   drmModeFreeResources(resources);
   std::erase_if(outputs_, [&](const std::unique_ptr<Output> &output) {
-    return std::find(connected.begin(), connected.end(), output->connector()) ==
-           connected.end();
+    if (std::find(connected.begin(), connected.end(), output->connector()) !=
+        connected.end())
+      return false;
+    logInfo("drm: %s disconnected", output->name().c_str());
+    return true;
   });
   if (leasable != leaseConnectors_) {
     leaseConnectors_ = std::move(leasable);
@@ -959,11 +1035,13 @@ void Platform::revokeLease(std::uint32_t lessee) {
 }
 
 void Platform::activeChanged(bool active) {
-  if (!active)
-    return;
   for (auto &output : outputs_)
-    output->reactivated();
-  scan();
+    if (active)
+      output->reactivated();
+    else
+      output->suspended();
+  if (active)
+    scan();
 }
 
 } // namespace kwx::wayland::drm

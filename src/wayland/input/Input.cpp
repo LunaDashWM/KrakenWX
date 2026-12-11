@@ -292,6 +292,12 @@ void Input::handle(libinput_event *event) {
     auto device = std::unique_ptr<InputDevice>(new InputDevice(handle));
     libinput_device_set_user_data(handle, device.get());
     devices_.push_back(std::move(device));
+    const InputDevice &added = *devices_.back();
+    logInfo("input: %s: %s%s%s%s", added.sysname().c_str(),
+            added.name().c_str(),
+            added.has(InputDevice::Keyboard) ? ", keyboard" : "",
+            added.has(InputDevice::Pointer) ? ", pointer" : "",
+            added.has(InputDevice::Touch) ? ", touch" : "");
     deviceAdded.emit(*devices_.back());
     return;
   }

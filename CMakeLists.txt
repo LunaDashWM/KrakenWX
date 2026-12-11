@@ -201,6 +201,7 @@ if(KRAKENWX_WAYLAND)
         src/wayland/server/protocols/Workspace.cpp
         src/wayland/server/protocols/XdgActivation.cpp
         src/wayland/server/protocols/XdgDecoration.cpp
+        src/wayland/server/protocols/XdgForeign.cpp
         src/wayland/server/protocols/XdgOutput.cpp
         src/wayland/session/Session.cpp
         src/wayland/xwayland/XWayland.cpp
@@ -232,6 +233,7 @@ if(KRAKENWX_WAYLAND)
         unstable/primary-selection/primary-selection-unstable-v1.xml
         unstable/relative-pointer/relative-pointer-unstable-v1.xml
         unstable/xdg-decoration/xdg-decoration-unstable-v1.xml
+        unstable/xdg-foreign/xdg-foreign-unstable-v2.xml
         unstable/xdg-output/xdg-output-unstable-v1.xml
         unstable/text-input/text-input-unstable-v3.xml
         staging/alpha-modifier/alpha-modifier-v1.xml

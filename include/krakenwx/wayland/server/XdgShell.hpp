@@ -16,6 +16,7 @@ struct wl_resource;
 
 namespace kwx::wayland {
 
+class LayerSurface;
 class XdgPopup;
 class XdgShell;
 class XdgToplevel;
@@ -141,6 +142,13 @@ public:
   const std::string &title() const { return title_; }
   const std::string &appId() const { return appId_; }
   XdgToplevel *parent() const { return parent_; }
+  // The layer surface this is a dialog of (a parent from xdg-foreign: a
+  // shell's panel asked a portal for it); nullptr otherwise. Only one of
+  // parent() and layerParent() is set.
+  LayerSurface *layerParent() const { return layerParent_; }
+  // Parents from another protocol (xdg-foreign). setParent() refuses a loop.
+  bool setParent(XdgToplevel *parent);
+  void setLayerParent(LayerSurface *parent);
   // 0: no limit.
   Size minSize() const { return minSize_; }
   Size maxSize() const { return maxSize_; }
@@ -177,6 +185,7 @@ private:
   std::string title_;
   std::string appId_;
   XdgToplevel *parent_ = nullptr;
+  LayerSurface *layerParent_ = nullptr;
   Signal<>::Connection parentDestroying_;
   Size minSize_;
   Size maxSize_;

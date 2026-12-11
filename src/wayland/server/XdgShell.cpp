@@ -2,6 +2,8 @@
 
 #include "wayland/Resources.hpp"
 
+#include "krakenwx/wayland/server/protocols/LayerShell.hpp"
+
 #include "xdg-shell-protocol.h"
 
 #include <algorithm>
@@ -227,23 +229,11 @@ struct XdgProtocol {
             auto *toplevel = self<XdgToplevel>(resource);
             if (!toplevel)
               return;
-            XdgToplevel *parent =
-                parentResource ? self<XdgToplevel>(parentResource) : nullptr;
-            for (XdgToplevel *p = parent; p; p = p->parent_)
-              if (p == toplevel) {
-                wl_resource_post_error(
-                    resource, XDG_TOPLEVEL_ERROR_INVALID_PARENT, "parent loop");
-                return;
-              }
-            toplevel->parent_ = parent;
-            toplevel->parentDestroying_ =
-                parent ? parent->destroying.connect([toplevel] {
-                  toplevel->parent_ = nullptr;
-                  toplevel->parentDestroying_.disconnect();
-                  toplevel->parentChanged.emit();
-                })
-                       : Signal<>::Connection();
-            toplevel->parentChanged.emit();
+            if (!toplevel->setParent(parentResource
+                                         ? self<XdgToplevel>(parentResource)
+                                         : nullptr))
+              wl_resource_post_error(
+                  resource, XDG_TOPLEVEL_ERROR_INVALID_PARENT, "parent loop");
           },
       .set_title =
           [](wl_client *, wl_resource *resource, const char *title) {
@@ -658,6 +648,34 @@ XdgToplevel::~XdgToplevel() {
   destroying.emit();
   if (resource_)
     wl_resource_set_user_data(resource_, nullptr);
+}
+
+bool XdgToplevel::setParent(XdgToplevel *parent) {
+  for (XdgToplevel *p = parent; p; p = p->parent_)
+    if (p == this)
+      return false;
+  parent_ = parent;
+  layerParent_ = nullptr;
+  parentDestroying_ = parent ? parent->destroying.connect([this] {
+    parent_ = nullptr;
+    parentDestroying_.disconnect();
+    parentChanged.emit();
+  })
+                             : Signal<>::Connection();
+  parentChanged.emit();
+  return true;
+}
+
+void XdgToplevel::setLayerParent(LayerSurface *parent) {
+  parent_ = nullptr;
+  layerParent_ = parent;
+  parentDestroying_ = parent ? parent->destroying.connect([this] {
+    layerParent_ = nullptr;
+    parentDestroying_.disconnect();
+    parentChanged.emit();
+  })
+                             : Signal<>::Connection();
+  parentChanged.emit();
 }
 
 std::uint32_t XdgToplevel::configure(const XdgToplevelConfigure &state) {

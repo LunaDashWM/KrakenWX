@@ -96,7 +96,6 @@ KrakenWX/
 │       ├── wm/                window management on xproto, Composite + Damage + DRI3 window content
 │       ├── output/            the overlay presented with Present, RandR monitors
 │       └── input/             XInput2 raw events, key grabs, XKB, device properties
-├── tests/
 └── docs/
 ```
 

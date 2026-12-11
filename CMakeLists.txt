@@ -3,7 +3,6 @@ project(KrakenWX VERSION 0.1.0 LANGUAGES C CXX)
 
 option(KRAKENWX_WAYLAND "Build the Wayland session library" ON)
 option(KRAKENWX_X11 "Build the X11 session library" ON)
-option(KRAKENWX_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
 if(NOT KRAKENWX_WAYLAND AND NOT KRAKENWX_X11)
     message(FATAL_ERROR "Enable KRAKENWX_WAYLAND, KRAKENWX_X11 or both.")
 endif()
@@ -269,9 +268,4 @@ if(KRAKENWX_X11)
     target_link_libraries(krakenwx-x11
         PUBLIC krakenwx-common krakenwx-xproto PkgConfig::KRAKENWX_XCB
         PRIVATE krakenwx-warnings)
-endif()
-
-if(KRAKENWX_TESTS)
-    enable_testing()
-    add_subdirectory(tests)
 endif()

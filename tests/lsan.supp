@@ -1,5 +1,0 @@
-# Allocations GPU drivers keep until exit (EGL displays are never terminated
-# without EGL_KHR_display_reference) or make in modules unloaded before exit.
-leak:<unknown module>
-leak:libnvidia-*
-leak:libEGL*

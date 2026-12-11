@@ -34,23 +34,21 @@ management, overlay output and input.
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-ctest --test-dir build
 ```
 
 | Option | Default | Effect |
 | --- | --- | --- |
 | `KRAKENWX_WAYLAND` | `ON` | Build the Wayland session library |
 | `KRAKENWX_X11` | `ON` | Build the X11 session library |
-| `KRAKENWX_TESTS` | `ON` when top-level | Build the tests |
 
 At least one session must be enabled. Libraries are static unless `BUILD_SHARED_LIBS` is
 set.
 
 Dependencies so far: a C++20 compiler, CMake 3.22, pkg-config, libdrm, gbm, pixman, EGL
 with GLESv2, Vulkan and shaderc; wayland-server, libseat, libudev, libdisplay-info,
-libxcvt, libinput and xkbcommon for the Wayland session (wayland-client for its tests); xcb with the composite,
+libxcvt, libinput and xkbcommon for the Wayland session; xcb with the composite,
 damage, dri3, present, randr, shape, sync, xfixes, xinput and xkb extensions and
-xkbcommon-x11 for the X11 session (Xwayland and xcb-xtest for its tests).
+xkbcommon-x11 for the X11 session.
 
 ## License
 

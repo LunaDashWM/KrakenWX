@@ -176,8 +176,8 @@ bool SessionLockSurface::precommit(const SurfaceState &pending) {
 void SessionLockSurface::applied() {
   if (!resource_ || !surface_.hasBuffer())
     return;
-  if (acked_ && (surface_.width() != acked_->width() ||
-                 surface_.height() != acked_->height())) {
+  if (acked_ && (surface_.width() != acked_->width ||
+                 surface_.height() != acked_->height)) {
     wl_resource_post_error(
         resource_, EXT_SESSION_LOCK_SURFACE_V1_ERROR_DIMENSIONS_MISMATCH,
         "the buffer is not the configured size");

@@ -70,12 +70,12 @@ std::uint32_t flipY(std::uint32_t edges) {
 } // namespace
 
 Rect XdgPositioner::place() const {
-  int x = anchor & Left    ? anchorRect.x()
-          : anchor & Right ? anchorRect.x() + anchorRect.width()
-                           : anchorRect.x() + anchorRect.width() / 2;
-  int y = anchor & Top      ? anchorRect.y()
-          : anchor & Bottom ? anchorRect.y() + anchorRect.height()
-                            : anchorRect.y() + anchorRect.height() / 2;
+  int x = anchor & Left    ? anchorRect.x
+          : anchor & Right ? anchorRect.x + anchorRect.width
+                           : anchorRect.x + anchorRect.width / 2;
+  int y = anchor & Top      ? anchorRect.y
+          : anchor & Bottom ? anchorRect.y + anchorRect.height
+                            : anchorRect.y + anchorRect.height / 2;
   if (gravity & Left)
     x -= width;
   else if (!(gravity & Right))
@@ -89,13 +89,13 @@ Rect XdgPositioner::place() const {
 
 Rect XdgPositioner::unconstrain(const Rect &bounds) const {
   Rect box = place();
-  const int left = bounds.x(), right = bounds.x() + bounds.width();
-  const int top = bounds.y(), bottom = bounds.y() + bounds.height();
+  const int left = bounds.x, right = bounds.x + bounds.width;
+  const int top = bounds.y, bottom = bounds.y + bounds.height;
   auto fitsX = [&](const Rect &b) {
-    return b.x() >= left && b.x() + b.width() <= right;
+    return b.x >= left && b.x + b.width <= right;
   };
   auto fitsY = [&](const Rect &b) {
-    return b.y() >= top && b.y() + b.height() <= bottom;
+    return b.y >= top && b.y + b.height <= bottom;
   };
   if (!fitsX(box) && (adjust & FlipX)) {
     XdgPositioner flipped = *this;
@@ -103,7 +103,7 @@ Rect XdgPositioner::unconstrain(const Rect &bounds) const {
     flipped.gravity = flipX(gravity);
     flipped.offsetX = -offsetX;
     if (const Rect f = flipped.place(); fitsX(f))
-      box = {f.x(), box.y(), box.width(), box.height()};
+      box = {f.x, box.y, box.width, box.height};
   }
   if (!fitsY(box) && (adjust & FlipY)) {
     XdgPositioner flipped = *this;
@@ -111,27 +111,27 @@ Rect XdgPositioner::unconstrain(const Rect &bounds) const {
     flipped.gravity = flipY(gravity);
     flipped.offsetY = -offsetY;
     if (const Rect f = flipped.place(); fitsY(f))
-      box = {box.x(), f.y(), box.width(), box.height()};
+      box = {box.x, f.y, box.width, box.height};
   }
   if (!fitsX(box) && (adjust & SlideX)) {
-    int x = std::min(box.x(), right - box.width());
-    box = {std::max(x, left), box.y(), box.width(), box.height()};
+    int x = std::min(box.x, right - box.width);
+    box = {std::max(x, left), box.y, box.width, box.height};
   }
   if (!fitsY(box) && (adjust & SlideY)) {
-    int y = std::min(box.y(), bottom - box.height());
-    box = {box.x(), std::max(y, top), box.width(), box.height()};
+    int y = std::min(box.y, bottom - box.height);
+    box = {box.x, std::max(y, top), box.width, box.height};
   }
   if (!fitsX(box) && (adjust & ResizeX)) {
-    const int x = std::max(box.x(), left);
-    const int w = std::min(box.x() + box.width(), right) - x;
+    const int x = std::max(box.x, left);
+    const int w = std::min(box.x + box.width, right) - x;
     if (w > 0)
-      box = {x, box.y(), w, box.height()};
+      box = {x, box.y, w, box.height};
   }
   if (!fitsY(box) && (adjust & ResizeY)) {
-    const int y = std::max(box.y(), top);
-    const int h = std::min(box.y() + box.height(), bottom) - y;
+    const int y = std::max(box.y, top);
+    const int h = std::min(box.y + box.height, bottom) - y;
     if (h > 0)
-      box = {box.x(), y, box.width(), h};
+      box = {box.x, y, box.width, h};
   }
   return box;
 }
@@ -199,7 +199,7 @@ struct XdgProtocol {
 
   static const XdgPositioner *positioner(wl_resource *resource) {
     const auto *p = self<XdgPositioner>(resource);
-    if (p->width <= 0 || p->anchorRect.width() < 0) {
+    if (p->width <= 0 || p->anchorRect.width < 0) {
       wl_resource_post_error(resource, XDG_WM_BASE_ERROR_INVALID_POSITIONER,
                              "positioner without size or anchor rectangle");
       return nullptr;
@@ -705,8 +705,8 @@ std::uint32_t XdgToplevel::configure(const XdgToplevelConfigure &state) {
   add(state.constrained & P::Top, XDG_TOPLEVEL_STATE_CONSTRAINED_TOP, 7);
   add(state.constrained & P::Bottom, XDG_TOPLEVEL_STATE_CONSTRAINED_BOTTOM, 7);
   if (state.bounds && version >= XDG_TOPLEVEL_CONFIGURE_BOUNDS_SINCE_VERSION)
-    xdg_toplevel_send_configure_bounds(resource_, state.bounds->width(),
-                                       state.bounds->height());
+    xdg_toplevel_send_configure_bounds(resource_, state.bounds->width,
+                                       state.bounds->height);
   xdg_toplevel_send_configure(resource_, state.width, state.height, &states);
   wl_array_release(&states);
   const std::uint32_t serial = xdg_.sendConfigure();
@@ -735,10 +735,10 @@ void XdgToplevel::applied() {
   }
   minSize_ = pendingMinSize_;
   maxSize_ = pendingMaxSize_;
-  if (maxSize_.width() > 0 && minSize_.width() > maxSize_.width())
+  if (maxSize_.width > 0 && minSize_.width > maxSize_.width)
     wl_resource_post_error(resource_, XDG_TOPLEVEL_ERROR_INVALID_SIZE,
                            "minimum width above the maximum");
-  else if (maxSize_.height() > 0 && minSize_.height() > maxSize_.height())
+  else if (maxSize_.height > 0 && minSize_.height > maxSize_.height)
     wl_resource_post_error(resource_, XDG_TOPLEVEL_ERROR_INVALID_SIZE,
                            "minimum height above the maximum");
 }
@@ -789,8 +789,7 @@ std::uint32_t XdgPopup::configure(const Rect &box) {
     repositionPending_ = false;
     xdg_popup_send_repositioned(resource_, repositionToken_);
   }
-  xdg_popup_send_configure(resource_, box.x(), box.y(), box.width(),
-                           box.height());
+  xdg_popup_send_configure(resource_, box.x, box.y, box.width, box.height);
   const std::uint32_t serial = xdg_.sendConfigure();
   sent_.emplace_back(serial, box);
   return serial;

@@ -36,15 +36,13 @@ std::span<const pixman_box32_t> Region::boxes() const {
 }
 
 bool Region::contains(Point point) const {
-  return pixman_region32_contains_point(&region_, point.x(), point.y(),
-                                        nullptr);
+  return pixman_region32_contains_point(&region_, point.x, point.y, nullptr);
 }
 
 bool Region::intersects(const Rect &rect) const {
   if (rect.isEmpty())
     return false;
-  pixman_box32_t box{rect.x(), rect.y(), rect.x() + rect.width(),
-                     rect.y() + rect.height()};
+  pixman_box32_t box{rect.x, rect.y, rect.x + rect.width, rect.y + rect.height};
   return pixman_region32_contains_rectangle(
              const_cast<pixman_region32_t *>(&region_), &box) !=
          PIXMAN_REGION_OUT;
@@ -55,9 +53,9 @@ void Region::clear() { pixman_region32_clear(&region_); }
 void Region::add(const Rect &rect) {
   if (rect.isEmpty())
     return;
-  pixman_region32_union_rect(&region_, &region_, rect.x(), rect.y(),
-                             static_cast<unsigned>(rect.width()),
-                             static_cast<unsigned>(rect.height()));
+  pixman_region32_union_rect(&region_, &region_, rect.x, rect.y,
+                             static_cast<unsigned>(rect.width),
+                             static_cast<unsigned>(rect.height));
 }
 
 void Region::add(const Region &other) {
@@ -73,9 +71,9 @@ void Region::intersect(const Rect &rect) {
     clear();
     return;
   }
-  pixman_region32_intersect_rect(&region_, &region_, rect.x(), rect.y(),
-                                 static_cast<unsigned>(rect.width()),
-                                 static_cast<unsigned>(rect.height()));
+  pixman_region32_intersect_rect(&region_, &region_, rect.x, rect.y,
+                                 static_cast<unsigned>(rect.width),
+                                 static_cast<unsigned>(rect.height));
 }
 
 void Region::intersect(const Region &other) {

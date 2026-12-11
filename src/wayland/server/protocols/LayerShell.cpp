@@ -42,18 +42,18 @@ Rect LayerSurface::place(const Rect &outputBox, Rect &usable) const {
   const LayerState &s = current_;
   const Rect bounds = s.exclusiveZone == -1 ? outputBox : usable;
   const auto [x, w] = wayland::place(
-      bounds.x(), bounds.width(), s.width, s.anchor & LayerState::Left,
+      bounds.x, bounds.width, s.width, s.anchor & LayerState::Left,
       s.anchor & LayerState::Right, s.marginLeft, s.marginRight);
   const auto [y, h] = wayland::place(
-      bounds.y(), bounds.height(), s.height, s.anchor & LayerState::Top,
+      bounds.y, bounds.height, s.height, s.anchor & LayerState::Top,
       s.anchor & LayerState::Bottom, s.marginTop, s.marginBottom);
   if (s.exclusiveZone > 0) {
     // The zone is on the one edge anchored alone or with both of its
     // neighbours.
     const std::uint32_t a = s.anchor;
-    int left = usable.x(), top = usable.y();
-    int right = usable.x() + usable.width();
-    int bottom = usable.y() + usable.height();
+    int left = usable.x, top = usable.y;
+    int right = usable.x + usable.width;
+    int bottom = usable.y + usable.height;
     if (a == LayerState::Top || a == (LayerState::Top | kHorizontal))
       top += s.exclusiveZone + s.marginTop;
     else if (a == LayerState::Bottom || a == (LayerState::Bottom | kHorizontal))

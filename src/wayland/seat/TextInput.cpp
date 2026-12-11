@@ -383,7 +383,7 @@ InputPopup::~InputPopup() {
 void InputPopup::sendTextInputRectangle(const Rect &rect) {
   if (resource_)
     zwp_input_popup_surface_v2_send_text_input_rectangle(
-        resource_, rect.x(), rect.y(), rect.width(), rect.height());
+        resource_, rect.x, rect.y, rect.width, rect.height);
 }
 
 KeyboardGrab::KeyboardGrab(InputMethod &method, wl_resource *resource)

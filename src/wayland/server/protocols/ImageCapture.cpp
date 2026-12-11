@@ -458,7 +458,7 @@ struct ImageCaptureProtocol {
       return;
     }
     f->buffer_ = clientBuffer(buffer);
-    const int width = f->region_.width(), height = f->region_.height();
+    const int width = f->region_.width, height = f->region_.height;
     const CaptureConstraints &c = source->constraints();
     const std::uint32_t shm = c.shmFormats.empty() ? 0 : c.shmFormats.front();
     if (!f->buffer_ ||
@@ -504,12 +504,12 @@ struct ImageCaptureProtocol {
       const OutputInfo &info = g->info();
       const double scale =
           info.logicalWidth > 0 ? double(c.width) / info.logicalWidth : 1.0;
-      const int x0 = static_cast<int>(std::floor(logical->x() * scale));
-      const int y0 = static_cast<int>(std::floor(logical->y() * scale));
-      const int x1 = static_cast<int>(
-          std::ceil((logical->x() + logical->width()) * scale));
-      const int y1 = static_cast<int>(
-          std::ceil((logical->y() + logical->height()) * scale));
+      const int x0 = static_cast<int>(std::floor(logical->x * scale));
+      const int y0 = static_cast<int>(std::floor(logical->y * scale));
+      const int x1 =
+          static_cast<int>(std::ceil((logical->x + logical->width) * scale));
+      const int y1 =
+          static_cast<int>(std::ceil((logical->y + logical->height) * scale));
       const int cx0 = std::max(x0, 0), cy0 = std::max(y0, 0);
       const int cx1 = std::min(x1, c.width), cy1 = std::min(y1, c.height);
       if (cx1 <= cx0 || cy1 <= cy0) {
@@ -521,13 +521,13 @@ struct ImageCaptureProtocol {
     }
     f->region_ = region;
     setSource(*f, source);
-    const auto width = static_cast<std::uint32_t>(region.width());
-    const auto height = static_cast<std::uint32_t>(region.height());
+    const auto width = static_cast<std::uint32_t>(region.width);
+    const auto height = static_cast<std::uint32_t>(region.height);
     if (!c.shmFormats.empty()) {
       const std::uint32_t shm = c.shmFormats.front();
       zwlr_screencopy_frame_v1_send_buffer(
           f->resource_, shmFormat(shm), width, height,
-          static_cast<std::uint32_t>(strideOf(shm, region.width())));
+          static_cast<std::uint32_t>(strideOf(shm, region.width)));
     }
     if (wl_resource_get_version(f->resource_) >= 3) {
       if (c.dmabufDevice && !c.dmabufFormats.empty())

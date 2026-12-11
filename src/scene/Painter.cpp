@@ -355,10 +355,10 @@ void Painter<Renderer>::prepareBackdrop(State &state,
   const int passes = std::clamp(blur.passes, 1, 6);
   const int margin = static_cast<int>(
       std::ceil(blur.offset * static_cast<float>(1 << passes)));
-  const Rect area = Rect(entry.bounds.x() - margin, entry.bounds.y() - margin,
-                         entry.bounds.width() + 2 * margin,
-                         entry.bounds.height() + 2 * margin)
-                        .intersected(bounds);
+  const Rect area =
+      Rect(entry.bounds.x - margin, entry.bounds.y - margin,
+           entry.bounds.width + 2 * margin, entry.bounds.height + 2 * margin)
+          .intersected(bounds);
   if (area.isEmpty())
     return;
   Backdrop &backdrop = state.backdrops[entry.node];
@@ -374,9 +374,8 @@ void Painter<Renderer>::prepareBackdrop(State &state,
   if (fresh) {
     backdrop.levels.clear();
     for (int k = 0; k <= passes; ++k) {
-      auto level =
-          renderer_.createTexture(std::max(1, area.width() >> k),
-                                  std::max(1, area.height() >> k), linear);
+      auto level = renderer_.createTexture(
+          std::max(1, area.width >> k), std::max(1, area.height >> k), linear);
       if (!level) {
         backdrop.levels.clear();
         return;
@@ -389,19 +388,19 @@ void Painter<Renderer>::prepareBackdrop(State &state,
 
   // What is behind, moved to the backdrop's origin.
   std::vector<Entry> behind;
-  const Mat3 shift = Mat3::translate(static_cast<float>(-area.x()),
-                                     static_cast<float>(-area.y()));
+  const Mat3 shift =
+      Mat3::translate(static_cast<float>(-area.x), static_cast<float>(-area.y));
   for (std::size_t j = 0; j < index; ++j) {
     if (!entries[j].bounds.intersects(area))
       continue;
     Entry moved = entries[j];
     moved.matrix = shift * moved.matrix;
-    moved.bounds.translate(-area.x(), -area.y());
+    moved.bounds = moved.bounds.translated(-area.x, -area.y);
     if (moved.clip)
-      moved.clip->translate(-area.x(), -area.y());
+      *moved.clip = moved.clip->translated(-area.x, -area.y);
     behind.push_back(moved);
   }
-  const Region whole(Rect(0, 0, area.width(), area.height()));
+  const Region whole(Rect(0, 0, area.width, area.height));
   {
     auto pass = renderer_.begin(*backdrop.levels[0], whole);
     if (!pass)
@@ -687,9 +686,9 @@ void Painter<Renderer>::drawPart(Pass &pass, State &state, const Entry &entry,
     const Rect &area = backdrop->second.area;
     draw.quad = boxQuad(entry.matrix, own, corners);
     put(draw.uniforms, 0,
-        {static_cast<float>(area.x()), static_cast<float>(area.y()),
-         1.0f / static_cast<float>(area.width()),
-         1.0f / static_cast<float>(area.height())});
+        {static_cast<float>(area.x), static_cast<float>(area.y),
+         1.0f / static_cast<float>(area.width),
+         1.0f / static_cast<float>(area.height)});
     put(draw.uniforms, 4, {blur.saturation, blur.noise, blur.brightness});
     put(draw.uniforms, 8, scaled(blur.tint, 1, linear));
     pass.drawEffect(*effect, backdrop->second.levels[0].get(), nullptr, draw);

@@ -402,7 +402,7 @@ void Pass::forEachDamage(const Mat3 &transform, auto &&draw) {
     const Rect visible = rect.intersected(bounds);
     if (visible.isEmpty())
       continue;
-    glScissor(visible.x(), visible.y(), visible.width(), visible.height());
+    glScissor(visible.x, visible.y, visible.width, visible.height);
     draw();
   }
 }
@@ -414,7 +414,7 @@ void Pass::waitFor(UniqueFd syncFile) {
 void Pass::clear(const Color &color) {
   glClearColor(color.r, color.g, color.b, color.a);
   for (const auto &rect : damage_) {
-    glScissor(rect.x(), rect.y(), rect.width(), rect.height());
+    glScissor(rect.x, rect.y, rect.width, rect.height);
     glClear(GL_COLOR_BUFFER_BIT);
   }
 }
@@ -489,15 +489,15 @@ void Pass::encode(Texture &linear, const Encoding &encoding) {
 }
 
 bool Pass::read(const Rect &rect, gfx::MemoryBuffer &into) {
-  if (rect.isEmpty() || rect.width() > into.width() ||
-      rect.height() > into.height() ||
+  if (rect.isEmpty() || rect.width > into.width() ||
+      rect.height > into.height() ||
       !Rect(0, 0, width_, height_).contains(rect))
     return false;
   const auto pixels = into.beginAccess();
   if (!pixels || pixels->format != DRM_FORMAT_ABGR8888)
     return false;
   glPixelStorei(GL_PACK_ROW_LENGTH, into.stride() / 4);
-  glReadPixels(rect.x(), rect.y(), rect.width(), rect.height(), GL_RGBA,
+  glReadPixels(rect.x, rect.y, rect.width, rect.height, GL_RGBA,
                GL_UNSIGNED_BYTE, into.data());
   glPixelStorei(GL_PACK_ROW_LENGTH, 0);
   return glGetError() == GL_NO_ERROR;

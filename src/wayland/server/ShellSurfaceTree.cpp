@@ -47,8 +47,8 @@ Point ShellSurfaceTree::offset() const {
   if (!parent_)
     return {};
   const Point above = parent_->offset();
-  return {above.x() + static_cast<int>(tree_.x()),
-          above.y() + static_cast<int>(tree_.y())};
+  return {above.x + static_cast<int>(tree_.x()),
+          above.y + static_cast<int>(tree_.y())};
 }
 
 void ShellSurfaceTree::constrain(Popup &popup) const {
@@ -64,9 +64,9 @@ void ShellSurfaceTree::constrain(Popup &popup) const {
   const Point at = offset();
   const Rect origin = xdg_ ? xdg_->geometry() : Rect();
   const Rect &bounds = *root->bounds_;
-  popup.popup->unconstrain(Rect(bounds.x() - at.x() - origin.x(),
-                                bounds.y() - at.y() - origin.y(),
-                                bounds.width(), bounds.height()));
+  popup.popup->unconstrain(Rect(bounds.x - at.x - origin.x,
+                                bounds.y - at.y - origin.y, bounds.width,
+                                bounds.height));
 }
 
 void ShellSurfaceTree::place(Popup &popup) const {
@@ -76,8 +76,8 @@ void ShellSurfaceTree::place(Popup &popup) const {
   const Rect inner = popup.popup->xdgSurface().geometry();
   const Rect &box = popup.popup->geometry();
   popup.tree->tree().setPosition(
-      static_cast<float>(origin.x() + box.x() - inner.x()),
-      static_cast<float>(origin.y() + box.y() - inner.y()));
+      static_cast<float>(origin.x + box.x - inner.x),
+      static_cast<float>(origin.y + box.y - inner.y));
 }
 
 } // namespace kwx::wayland

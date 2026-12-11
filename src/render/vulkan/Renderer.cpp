@@ -1292,9 +1292,9 @@ void Pass::forEachDamage(const Mat3 &transform, auto &&draw) {
     const Rect visible = rect.intersected(bounds);
     if (visible.isEmpty())
       continue;
-    const VkRect2D scissor{{visible.x(), visible.y()},
-                           {static_cast<std::uint32_t>(visible.width()),
-                            static_cast<std::uint32_t>(visible.height())}};
+    const VkRect2D scissor{{visible.x, visible.y},
+                           {static_cast<std::uint32_t>(visible.width),
+                            static_cast<std::uint32_t>(visible.height)}};
     vkCmdSetScissor(main_, 0, 1, &scissor);
     draw();
   }
@@ -1311,9 +1311,9 @@ void Pass::clear(const Color &color) {
   attachment.clearValue.color = {{color.r, color.g, color.b, color.a}};
   std::vector<VkClearRect> rects;
   for (const auto &rect : damage_)
-    rects.push_back({{{rect.x(), rect.y()},
-                      {static_cast<std::uint32_t>(rect.width()),
-                       static_cast<std::uint32_t>(rect.height())}},
+    rects.push_back({{{rect.x, rect.y},
+                      {static_cast<std::uint32_t>(rect.width),
+                       static_cast<std::uint32_t>(rect.height)}},
                      0,
                      1});
   vkCmdClearAttachments(main_, 1, &attachment,
@@ -1427,16 +1427,16 @@ void Pass::encode(Texture &linear, const Encoding &encoding) {
 }
 
 bool Pass::read(const Rect &rect, gfx::MemoryBuffer &into) {
-  if (!target_ || rect.isEmpty() || rect.width() > into.width() ||
-      rect.height() > into.height() ||
+  if (!target_ || rect.isEmpty() || rect.width > into.width() ||
+      rect.height > into.height() ||
       !Rect(0, 0, width_, height_).contains(rect))
     return false;
   const auto pixels = into.beginAccess();
   if (!pixels || pixels->format != DRM_FORMAT_ABGR8888)
     return false;
   const int texel = bytesPerTexel(target_->format_);
-  const auto size = static_cast<VkDeviceSize>(rect.width()) *
-                    static_cast<VkDeviceSize>(rect.height()) *
+  const auto size = static_cast<VkDeviceSize>(rect.width) *
+                    static_cast<VkDeviceSize>(rect.height) *
                     static_cast<VkDeviceSize>(texel);
   const auto staging = renderer_->createStaging(size, true);
   if (!staging.buffer)
@@ -1448,9 +1448,9 @@ bool Pass::read(const Rect &rect, gfx::MemoryBuffer &into) {
                                     VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL));
   VkBufferImageCopy copy{};
   copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-  copy.imageOffset = {rect.x(), rect.y(), 0};
-  copy.imageExtent = {static_cast<std::uint32_t>(rect.width()),
-                      static_cast<std::uint32_t>(rect.height()), 1};
+  copy.imageOffset = {rect.x, rect.y, 0};
+  copy.imageExtent = {static_cast<std::uint32_t>(rect.width),
+                      static_cast<std::uint32_t>(rect.height), 1};
   vkCmdCopyImageToBuffer(main_, target_->image_,
                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, staging.buffer,
                          1, &copy);
@@ -1461,11 +1461,11 @@ bool Pass::read(const Rect &rect, gfx::MemoryBuffer &into) {
   renderer_->waitIdle(renderer_->timelinePoint_);
 
   const auto *from = static_cast<const std::uint8_t *>(staging.mapped);
-  for (int y = 0; y < rect.height(); ++y)
-    for (int x = 0; x < rect.width(); ++x) {
-      auto rgba = unpack(
-          target_->format_,
-          from + (static_cast<std::size_t>(y) * rect.width() + x) * texel);
+  for (int y = 0; y < rect.height; ++y)
+    for (int x = 0; x < rect.width; ++x) {
+      auto rgba =
+          unpack(target_->format_,
+                 from + (static_cast<std::size_t>(y) * rect.width + x) * texel);
       if (!target_->alpha_)
         rgba[3] = 255;
       std::memcpy(into.data() + y * into.stride() + x * 4, rgba.data(), 4);

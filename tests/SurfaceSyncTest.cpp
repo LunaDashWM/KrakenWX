@@ -49,12 +49,14 @@ int main() {
 
   Surface *surface = nullptr;
   int commits = 0;
-  Signal<>::Connection committed;
+  int refreshNeeded = 0;
+  Signal<>::Connection committed, refreshRequests;
   auto added = compositor->newSurface.connect([&](Surface &s) {
     if (surface)
       return;
     surface = &s;
     committed = s.committed.connect([&] { ++commits; });
+    refreshRequests = s.refreshNeeded.connect([&] { ++refreshNeeded; });
   });
 
   test::Steps steps;
@@ -116,6 +118,14 @@ int main() {
     client.roundtrip();
     steps.reached(2);
 
+    // Shown nowhere, the surface still refreshes, slowly.
+    wp_fifo_v1_set_barrier(f);
+    wl_surface_commit(s);
+    wp_fifo_v1_wait_barrier(f);
+    wl_surface_commit(s);
+    client.roundtrip();
+    steps.reached(3);
+
     // A commit with a timestamp applies no earlier.
     auto *timer = client.keep(wp_commit_timing_manager_v1_get_timer(
         client.bind<wp_commit_timing_manager_v1>(
@@ -133,13 +143,13 @@ int main() {
                                      static_cast<std::uint32_t>(now.tv_nsec));
     wl_surface_commit(s);
     client.roundtrip();
-    steps.reached(3);
+    steps.reached(4);
 
     // Without its object, a hint goes back to its default.
     wp_alpha_modifier_surface_v1_destroy(alphaSurface);
     wl_surface_commit(s);
     client.roundtrip();
-    steps.reached(4);
+    steps.reached(5);
 
     if (timelines) {
       // A client timeline imports; a shm buffer cannot take sync points.
@@ -187,20 +197,29 @@ int main() {
       break;
     }
     case 2:
-      KWX_CHECK(commits == 2);
-      FifoManager::refreshed(*surface);
+      // The held commit asked for a frame; the frame lets it through.
+      KWX_CHECK(commits == 2 && refreshNeeded == 1);
+      surface->sendFrameDone(0);
       KWX_CHECK(commits == 3);
       break;
     case 3: {
-      KWX_CHECK(commits == 3);
+      KWX_CHECK(commits == 4 && refreshNeeded == 2);
       const auto start = Clock::now();
-      while (commits == 3)
+      while (commits == 4)
+        KWX_CHECK(loop->dispatch(2000));
+      KWX_CHECK(Clock::now() - start > std::chrono::milliseconds(900));
+      break;
+    }
+    case 4: {
+      KWX_CHECK(commits == 5);
+      const auto start = Clock::now();
+      while (commits == 5)
         KWX_CHECK(loop->dispatch(1000));
       KWX_CHECK(Clock::now() - start > std::chrono::milliseconds(20));
       break;
     }
-    case 4:
-      KWX_CHECK(commits == 5 && surface->current().alpha == 1);
+    case 5:
+      KWX_CHECK(commits == 7 && surface->current().alpha == 1);
       break;
     }
   });

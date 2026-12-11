@@ -23,12 +23,15 @@ SurfaceTree::SurfaceTree(Surface &surface, scene::Tree &parent)
   committed_ = surface.committed.connect([this] { update(); });
   newSubsurface_ = surface.newSubsurface.connect(
       [this](Subsurface &subsurface) { add(subsurface); });
+  refreshNeeded_ =
+      surface.refreshNeeded.connect([this] { node_.requestFrame(); });
   destroying_ = surface.destroying.connect([this] {
     surface_ = nullptr;
     node_.data = nullptr;
     node_.setBuffer(nullptr);
     committed_.disconnect();
     newSubsurface_.disconnect();
+    refreshNeeded_.disconnect();
     destroying_.disconnect();
   });
   frameDone_ = node_.frameDone.connect([this](scene::Output &output) {

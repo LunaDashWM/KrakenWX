@@ -153,6 +153,12 @@ public:
   // A frame of the output showing its current content went out (from a
   // SurfaceTree on an output with a global).
   Signal<OutputGlobal &> frameSubmitted;
+  // An output showing the surface refreshed (sendFrameDone): FIFO barriers
+  // clear.
+  Signal<> refreshed;
+  // A commit waits for the next refresh: what shows the surface should
+  // paint a frame even when nothing on screen changed.
+  Signal<> refreshNeeded;
   Signal<> destroying;
 
 private:

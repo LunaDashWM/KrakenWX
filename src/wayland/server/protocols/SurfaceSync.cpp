@@ -10,6 +10,7 @@
 #include "linux-drm-syncobj-v1-protocol.h"
 
 #include <algorithm>
+#include <chrono>
 #include <deque>
 #include <list>
 #include <optional>
@@ -151,40 +152,61 @@ SyncSurface *syncSurface(wl_resource *resource) {
   return s;
 }
 
+// How often barriers clear on a surface no output shows: the spec lets a
+// hidden surface's queue drain slowly, never stop.
+constexpr std::chrono::seconds kHiddenRefresh(1);
+
 // A barrier set by a commit holds back the next waiting commit until the
-// surface refreshes.
+// surface refreshes: an output showing it paints a frame, or the slow timer
+// fires while it is hidden.
 struct Fifo : SurfaceExtension<Fifo> {
-  Fifo(Surface &surface, wl_resource *resource)
-      : SurfaceExtension(surface, resource) {
+  Fifo(Surface &surface, wl_resource *resource, EventLoop &loop)
+      : SurfaceExtension(surface, resource),
+        slow(loop.timer([this] { refreshed(); })) {
     validating =
         surface.validating.connect([this](const SurfaceState &, bool &valid) {
           if (valid)
             take();
         });
+    refreshes = surface.refreshed.connect([this] { refreshed(); });
   }
   ~Fifo() {
     if (surface_)
       for (const Waiting &w : waiting)
         surface_->unlock(w.lock);
   }
+  void surfaceGone() {
+    waiting.clear();
+    slow.reset();
+  }
 
   void take() {
     const bool wait = std::exchange(pendingWait, false);
     const bool set = std::exchange(pendingSet, false);
-    if (wait && (barrier || !waiting.empty()))
+    if (wait && (barrier || !waiting.empty())) {
       waiting.push_back({surface_->lockPending(), set});
-    else if (set)
+      if (slow && !slow->armed())
+        slow->armAfter(kHiddenRefresh);
+      surface_->refreshNeeded.emit();
+    } else if (set) {
       barrier = true;
+    }
   }
 
   void refreshed() {
     barrier = false;
-    while (!waiting.empty() && !barrier) {
+    while (surface_ && !waiting.empty() && !barrier) {
       const Waiting w = waiting.front();
       waiting.pop_front();
       barrier = w.sets;
       surface_->unlock(w.lock);
     }
+    if (!slow)
+      return;
+    if (waiting.empty())
+      slow->disarm();
+    else
+      slow->armAfter(kHiddenRefresh);
   }
 
   struct Waiting {
@@ -195,7 +217,9 @@ struct Fifo : SurfaceExtension<Fifo> {
   bool pendingWait = false;
   bool barrier = false;
   std::deque<Waiting> waiting;
+  std::unique_ptr<EventLoop::Timer> slow;
   Signal<const SurfaceState &, bool &>::Connection validating;
+  Signal<>::Connection refreshes;
 };
 
 Fifo *fifo(wl_resource *resource) {
@@ -351,8 +375,19 @@ struct SyncProtocol {
       .get_fifo =
           [](wl_client *client, wl_resource *resource, std::uint32_t id,
              wl_resource *surface) {
+            auto *manager =
+                static_cast<FifoManager *>(wl_resource_get_user_data(resource));
+            if (!manager) {
+              wl_resource *r =
+                  wl_resource_create(client, &wp_fifo_v1_interface,
+                                     wl_resource_get_version(resource), id);
+              if (r)
+                wl_resource_set_implementation(r, &kFifo, nullptr, nullptr);
+              return;
+            }
             Fifo::create(client, resource, &wp_fifo_v1_interface, &kFifo, id,
-                         surface, WP_FIFO_MANAGER_V1_ERROR_ALREADY_EXISTS);
+                         surface, WP_FIFO_MANAGER_V1_ERROR_ALREADY_EXISTS,
+                         manager->display_.loop());
           },
   };
 
@@ -448,18 +483,22 @@ DrmSyncobjManager::~DrmSyncobjManager() {
 }
 
 std::unique_ptr<FifoManager> FifoManager::create(Display &display) {
-  static constexpr GlobalImpl kGlobal{&wp_fifo_manager_v1_interface,
-                                      &SyncProtocol::kFifoManager};
-  std::unique_ptr<FifoManager> self(new FifoManager);
-  self->global_ = createGlobal(display, kGlobal, 1);
+  std::unique_ptr<FifoManager> self(new FifoManager(display));
+  wl_list_init(&self->resources_);
+  self->global_ = wl_global_create(
+      display.native(), &wp_fifo_manager_v1_interface, 1, self.get(),
+      [](wl_client *client, void *data, std::uint32_t version,
+         std::uint32_t id) {
+        SyncProtocol::bind(client, static_cast<FifoManager *>(data),
+                           &wp_fifo_manager_v1_interface,
+                           &SyncProtocol::kFifoManager, version, id);
+      });
   return self->global_ ? std::move(self) : nullptr;
 }
 
-FifoManager::~FifoManager() { wl_global_destroy(global_); }
-
-void FifoManager::refreshed(Surface &surface) {
-  if (Fifo *fifo = Fifo::find(surface))
-    fifo->refreshed();
+FifoManager::~FifoManager() {
+  detach(&resources_);
+  wl_global_destroy(global_);
 }
 
 std::unique_ptr<CommitTimingManager>

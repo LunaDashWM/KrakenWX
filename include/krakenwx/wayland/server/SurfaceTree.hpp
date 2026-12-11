@@ -42,6 +42,7 @@ private:
   std::vector<Child> children_;
   Signal<>::Connection committed_;
   Signal<Subsurface &>::Connection newSubsurface_;
+  Signal<>::Connection refreshNeeded_;
   Signal<>::Connection destroying_;
   Signal<scene::Output &>::Connection frameDone_;
   Signal<scene::Output &>::Connection outputEnter_;

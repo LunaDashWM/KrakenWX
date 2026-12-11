@@ -8,8 +8,6 @@
 
 namespace kwx::wayland {
 
-class Surface;
-
 // wp_linux_drm_syncobj_manager_v1: explicit sync. A commit waits for its
 // acquire point before it applies; its release point signals once the
 // buffer is replaced and no consumer holds it. `drmFd` (a render node with
@@ -33,8 +31,8 @@ private:
 };
 
 // wp_fifo_manager_v1: a commit that waits for a barrier applies after the
-// surface's next refresh: call refreshed() when an output it is on presents,
-// or at a slow rate for hidden surfaces.
+// surface's next refresh (Surface::refreshed: an output showing it painted a
+// frame), or after a second while no output shows it.
 class FifoManager {
 public:
   static std::unique_ptr<FifoManager> create(Display &display);
@@ -42,11 +40,13 @@ public:
   FifoManager(const FifoManager &) = delete;
   FifoManager &operator=(const FifoManager &) = delete;
 
-  static void refreshed(Surface &surface);
-
 private:
-  FifoManager() = default;
+  friend struct SyncProtocol;
+  explicit FifoManager(Display &display) : display_(display) {}
+
+  Display &display_;
   wl_global *global_ = nullptr;
+  wl_list resources_;
 };
 
 // wp_commit_timing_manager_v1: a commit with a timestamp applies no earlier

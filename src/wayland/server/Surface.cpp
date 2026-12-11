@@ -397,6 +397,7 @@ void Surface::sendFrameDone(std::uint32_t milliseconds) {
     wl_callback_send_done(callback, milliseconds);
     wl_resource_destroy(callback);
   }
+  refreshed.emit();
 }
 
 void Surface::sendEnter(wl_resource *output) {

@@ -29,19 +29,19 @@ struct Renderer::Procs {
 namespace {
 
 constexpr std::uint32_t kQuadVert[] = {
-#include "spirv/QuadVert.inc"
+#include "QuadVert.inc"
 };
 constexpr std::uint32_t kTextureFrag[] = {
-#include "spirv/TextureFrag.inc"
+#include "TextureFrag.inc"
 };
 constexpr std::uint32_t kRectFrag[] = {
-#include "spirv/RectFrag.inc"
+#include "RectFrag.inc"
 };
 constexpr std::uint32_t kFullscreenVert[] = {
-#include "spirv/FullscreenVert.inc"
+#include "FullscreenVert.inc"
 };
 constexpr std::uint32_t kEncodeFrag[] = {
-#include "spirv/EncodeFrag.inc"
+#include "EncodeFrag.inc"
 };
 
 struct FormatEntry {

@@ -1,0 +1,5 @@
+# The only build-time choice: which session libraries to build (at least one).
+option('wayland', type: 'boolean', value: true,
+    description: 'Build krakenwx-wayland, the library of the Wayland session')
+option('x11', type: 'boolean', value: true,
+    description: 'Build krakenwx-x11, the library of the X11 session')

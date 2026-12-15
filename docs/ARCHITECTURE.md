@@ -31,12 +31,12 @@ built from clearly divided source areas.
 
 ## Libraries and build options
 
-| CMake option | Default | Builds |
+| Meson option | Default | Builds |
 | --- | --- | --- |
-| `KRAKENWX_WAYLAND` | `ON` | `KrakenWX::wayland` — the Wayland session |
-| `KRAKENWX_X11` | `ON` | `KrakenWX::x11` — the X11 session |
+| `wayland` | `true` | `krakenwx-wayland` — the Wayland session |
+| `x11` | `true` | `krakenwx-x11` — the X11 session |
 
-At least one must be on. `KrakenWX::common` (everything outside the two areas) is always
+At least one must be on. `krakenwx-common` (everything outside the two areas) is always
 built and both session libraries link it. LunaDash builds one binary per enabled session
 (`lunadash-wayland`, `lunadash-x11`), like `kwin_wayland` and `kwin_x11`. Libraries are
 static by default so LunaDash gets full LTO.
@@ -62,9 +62,9 @@ Survey of `src/` on LunaDash `dev` (88 files touch `wlr_`, about 300 distinct sy
 
 ```
 KrakenWX/
-├── CMakeLists.txt
-├── cmake/                     options, wayland-scanner and shader helpers
-├── protocols/                 protocol XML not shipped in wayland-protocols
+├── meson.build, meson.options  libraries, dependencies and the session options
+├── tools/                     shader build helpers (SPIR-V, embedded GLSL text)
+├── protocols/                 protocol XML not shipped in wayland-protocols; wayland-scanner
 ├── include/krakenwx/          public headers, mirroring src/
 ├── src/
 │   ├── core/                  event loop, signals, logging, stall trace, geometry, loop tasks

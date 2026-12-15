@@ -7,8 +7,8 @@ transforms, layers, snapshots, meshes and shader effects for animations wlroots 
 
 LunaDash has two sessions, and KrakenWX one library for each:
 
-- **Wayland session** (`KrakenWX::wayland`): LunaDash is the display server, on DRM/KMS.
-- **X11 session** (`KrakenWX::x11`): Xorg is the display server and LunaDash its
+- **Wayland session** (`krakenwx-wayland`): LunaDash is the display server, on DRM/KMS.
+- **X11 session** (`krakenwx-x11`): Xorg is the display server and LunaDash its
   compositing window manager.
 
 The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). So far there are the event
@@ -32,23 +32,27 @@ management, overlay output and input.
 ## Building
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
+meson setup build --buildtype=release
+meson compile -C build
 ```
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `KRAKENWX_WAYLAND` | `ON` | Build the Wayland session library |
-| `KRAKENWX_X11` | `ON` | Build the X11 session library |
+| `wayland` | `true` | Build the Wayland session library |
+| `x11` | `true` | Build the X11 session library |
 
-At least one session must be enabled. Libraries are static unless `BUILD_SHARED_LIBS` is
-set.
+At least one session must be enabled. Libraries are static (`default_library=static`).
 
-Dependencies so far: a C++20 compiler, CMake 3.22, pkg-config, libdrm, gbm, pixman, EGL
-with GLESv2, Vulkan and shaderc; wayland-server, libseat, libudev, libdisplay-info,
-libxcvt, libinput and xkbcommon for the Wayland session; xcb with the composite,
-damage, dri3, present, randr, shape, sync, xfixes, xinput and xkb extensions and
-xkbcommon-x11 for the X11 session.
+As a Meson subproject (LunaDash pins it in `subprojects/krakenwx.wrap`), each library is
+published as a dependency: `dependency('krakenwx-common')`, `dependency('krakenwx-xproto')`,
+`dependency('krakenwx-wayland')` and `dependency('krakenwx-x11')`.
+
+Dependencies so far: a C++20 compiler, Meson 1.1, Ninja, Python 3, pkg-config, libdrm,
+gbm, pixman, EGL with GLESv2, Vulkan and shaderc (with `glslc`); wayland-server,
+wayland-scanner, wayland-protocols, libseat, libudev, libdisplay-info, libxcvt, libinput
+and xkbcommon for the Wayland session; xcb with the composite, damage, dri3, present,
+randr, shape, sync, xfixes, xinput and xkb extensions and xkbcommon-x11 for the X11
+session.
 
 ## License
 

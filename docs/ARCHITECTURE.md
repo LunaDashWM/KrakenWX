@@ -157,7 +157,8 @@ interface with the prelude's macros (`PARAMS`, `BINDING`, `VARYING_IN`/`VARYING_
 `FRAGMENT_OUTPUT`, `UNIT_CORNER`), so the same text also compiles as GLSL ES 3.00 (the
 renderer binds samplers and the parameter block by name) and GLSL ES 1.00 for OpenGL ES
 2.0 (the parameter block is a uniform struct, the quad's corners a vertex attribute).
-`Egl` takes the newest context the driver gives, from 3.2 down to 2.0
+With `LIBGL_ALWAYS_SOFTWARE=1`, or when no driver takes the GPU, `Egl` renders on Mesa's
+software device (llvmpipe). `Egl` takes the newest context the driver gives, from 3.2 down to 2.0
 (`KRAKENWX_GLES_VERSION` caps it), and reports what is missing; the renderer adapts:
 without FP16 targets linear composition is 8-bit, without native fences it waits with
 `glFinish` and on the CPU, without unpack or pack row lengths it copies row by row, and
@@ -315,7 +316,7 @@ at `Config::sdrWhite` nits, and sends the HDR10 metadata, colorimetry and `max b
 implement one seat with LunaDash's focus model on libinput and xkbcommon, with typed
 device configuration (accel profile and speed, tap, natural scroll, disable-while-typing).
 `session/` holds the seat (libseat: logind, seatd or direct), opens device nodes through
-it and watches udev for GPU hot-plug. `platform/drm` is atomic KMS only. Frames are
+it and watches udev for GPU hot-plug. `platform/drm` uses atomic KMS, and the legacy interface (SetCrtc, page flips, the cursor ioctls, the CRTC gamma ramp) on drivers without atomic, such as radeon, or with `KRAKENWX_DRM_LEGACY=1`; legacy outputs have no VRR, HDR, CTM or test commits. Frames are
 nonblocking commits that carry the render fence as `IN_FENCE_FD`; the page-flip event is
 the presentation, and `scheduleFrame()` waits for the next vblank with a CRTC sequence
 event. Tearing frames are async flips: they may change only the framebuffer and take no

@@ -82,12 +82,16 @@ private:
 };
 
 // The KMS objects of one device and the framebuffers made for buffers.
+// Atomic modesetting where the driver has it; otherwise (old drivers such as
+// radeon, or KRAKENWX_DRM_LEGACY=1) the legacy interface: SetCrtc, page
+// flips and the cursor ioctls, without VRR, HDR or colour properties.
 class Kms {
 public:
   explicit Kms(int fd);
   ~Kms();
 
   int fd() const { return fd_; }
+  bool atomic() const { return atomic_; }
   bool asyncFlips() const { return asyncFlips_; }
   int cursorWidth() const { return cursorWidth_; }
   int cursorHeight() const { return cursorHeight_; }
@@ -108,6 +112,7 @@ private:
   };
 
   int fd_;
+  bool atomic_ = false;
   bool asyncFlips_ = false;
   int cursorWidth_ = 64;
   int cursorHeight_ = 64;

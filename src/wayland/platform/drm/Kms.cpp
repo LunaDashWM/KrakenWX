@@ -6,7 +6,9 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
+#include <string_view>
 
 namespace kwx::wayland::drm {
 
@@ -81,12 +83,19 @@ Blob::~Blob() {
 
 Kms::Kms(int fd) : fd_(fd) {
   drmSetClientCap(fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1);
-  if (drmSetClientCap(fd, DRM_CLIENT_CAP_ATOMIC, 1) != 0) {
-    logWarning("drm: no atomic modesetting");
-    return;
-  }
+  const char *legacy = std::getenv("KRAKENWX_DRM_LEGACY");
+  const bool forceLegacy = legacy && std::string_view(legacy) == "1";
+  atomic_ = !forceLegacy && drmSetClientCap(fd, DRM_CLIENT_CAP_ATOMIC, 1) == 0;
+  if (!atomic_)
+    logWarning("drm: legacy modesetting (%s): no VRR, HDR or colour "
+               "properties",
+               forceLegacy ? "KRAKENWX_DRM_LEGACY" : "the driver has no atomic");
   std::uint64_t cap = 0;
-  asyncFlips_ = drmGetCap(fd, DRM_CAP_ATOMIC_ASYNC_PAGE_FLIP, &cap) == 0 && cap;
+  asyncFlips_ = drmGetCap(fd,
+                          atomic_ ? DRM_CAP_ATOMIC_ASYNC_PAGE_FLIP
+                                  : DRM_CAP_ASYNC_PAGE_FLIP,
+                          &cap) == 0 &&
+                cap;
   if (drmGetCap(fd, DRM_CAP_CURSOR_WIDTH, &cap) == 0)
     cursorWidth_ = static_cast<int>(cap);
   if (drmGetCap(fd, DRM_CAP_CURSOR_HEIGHT, &cap) == 0)
@@ -138,6 +147,22 @@ Kms::Kms(int fd) : fd_(fd) {
   }
   if (planes)
     drmModeFreePlaneResources(planes);
+  // Legacy drivers may list no planes: each CRTC still scans out a
+  // framebuffer of the common formats through SetCrtc and page flips.
+  if (!atomic_)
+    for (const Crtc &crtc : crtcs_)
+      if (std::ranges::none_of(planes_, [&](const Plane &plane) {
+            return plane.type == Plane::Primary &&
+                   (plane.possibleCrtcs & (1u << crtc.index));
+          })) {
+        Plane primary{0, Plane::Primary, 1u << crtc.index, {}, {}};
+        for (const std::uint32_t format :
+             {DRM_FORMAT_XRGB8888, DRM_FORMAT_ARGB8888}) {
+          primary.formats.add(format, DRM_FORMAT_MOD_INVALID);
+          primary.formats.add(format, DRM_FORMAT_MOD_LINEAR);
+        }
+        planes_.push_back(std::move(primary));
+      }
 }
 
 Kms::~Kms() {

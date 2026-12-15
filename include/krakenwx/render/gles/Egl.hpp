@@ -10,6 +10,7 @@
 #include <GLES3/gl32.h>
 
 #include <memory>
+#include <vector>
 
 namespace kwx::render::gles {
 
@@ -90,6 +91,8 @@ private:
   Egl();
   bool initialize(gfx::Device &device);
   bool chooseDisplay(gfx::Device &device, const char *clientExtensions);
+  // Mesa's software device (llvmpipe).
+  bool chooseSoftware(const std::vector<EGLint> &attributes);
   bool createContext(const char *displayExtensions);
   void queryCapabilities(const char *displayExtensions);
   void queryFormats();

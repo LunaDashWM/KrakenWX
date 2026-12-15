@@ -248,10 +248,18 @@ bool Egl::chooseDisplay(gfx::Device &device, const char *client) {
   std::vector<EGLint> intAttributes(attributes.begin(), attributes.end());
 
   // The device platform needs no window system and names the exact GPU.
-  if (hasExtension(client, "EGL_EXT_platform_device") &&
+  const bool devices =
+      hasExtension(client, "EGL_EXT_platform_device") &&
       hasExtension(client, "EGL_EXT_device_enumeration") &&
       load(procs_->queryDevices, "eglQueryDevicesEXT") &&
-      load(procs_->queryDeviceString, "eglQueryDeviceStringEXT")) {
+      load(procs_->queryDeviceString, "eglQueryDeviceStringEXT");
+  // Mesa's switch to its software rasterizer (llvmpipe): for a GPU whose
+  // driver is missing or broken.
+  const char *forceSoftware = std::getenv("LIBGL_ALWAYS_SOFTWARE");
+  if (devices && forceSoftware && std::string_view(forceSoftware) == "1" &&
+      chooseSoftware(intAttributes))
+    return true;
+  if (devices) {
     drmDevicePtr ours = nullptr;
     if (drmGetDevice2(device.fd(), 0, &ours) == 0) {
       EGLint count = 0;
@@ -289,9 +297,32 @@ bool Egl::chooseDisplay(gfx::Device &device, const char *client) {
       hasExtension(client, "EGL_MESA_platform_gbm"))
     display_ = procs_->getPlatformDisplay(EGL_PLATFORM_GBM_KHR, device.gbm(),
                                           intAttributes.data());
+  // Nothing drives this GPU: draw on the CPU rather than not at all.
+  if (display_ == EGL_NO_DISPLAY && devices && chooseSoftware(intAttributes))
+    return true;
   if (display_ == EGL_NO_DISPLAY)
     logCritical("EGL: no display for this DRM device.");
   return display_ != EGL_NO_DISPLAY;
+}
+
+bool Egl::chooseSoftware(const std::vector<EGLint> &attributes) {
+  EGLint count = 0;
+  procs_->queryDevices(0, nullptr, &count);
+  std::vector<EGLDeviceEXT> devices(static_cast<std::size_t>(count));
+  procs_->queryDevices(count, devices.data(), &count);
+  for (EGLDeviceEXT candidate : devices) {
+    if (!hasExtension(procs_->queryDeviceString(candidate, EGL_EXTENSIONS),
+                      "EGL_MESA_device_software"))
+      continue;
+    display_ = procs_->getPlatformDisplay(EGL_PLATFORM_DEVICE_EXT, candidate,
+                                          attributes.data());
+    if (display_ != EGL_NO_DISPLAY) {
+      device_ = candidate;
+      logWarning("EGL: rendering in software (llvmpipe); expect it to be slow.");
+      return true;
+    }
+  }
+  return false;
 }
 
 bool Egl::createContext(const char *extensions) {

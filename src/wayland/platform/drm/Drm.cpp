@@ -11,6 +11,7 @@ extern "C" {
 #include <libxcvt/libxcvt.h>
 
 #include <fcntl.h>
+#include <poll.h>
 
 #include <algorithm>
 #include <chrono>
@@ -133,7 +134,12 @@ public:
   Output(EventLoop &loop, Kms &kms, drmModeConnector *connector, void *events)
       : loop_(loop), kms_(kms), connector_(connector->connector_id),
         events_(events), tick_(loop.timer([this] { vblank(); })),
-        stats_(loop.timer([this] { logStats(); })) {
+        stats_(loop.timer([this] { logStats(); })),
+        // A legacy SetCrtc shows its buffer when it returns: the frame is
+        // presented from the loop, as a flip event would be.
+        setCrtcDone_(loop.timer([this] {
+          flipped(0, anim::Clock::now());
+        })) {
     const char *type = drmModeGetConnectorTypeName(connector->connector_type);
     name_ = std::string(type ? type : "Unknown") + "-" +
             std::to_string(connector->connector_type_id);
@@ -149,6 +155,8 @@ public:
       off.setEnabled(false);
       apply(off, false);
     }
+    if (cursorHandle_)
+      drmCloseBufferHandle(kms_.fd(), cursorHandle_);
     release();
   }
 
@@ -236,6 +244,8 @@ public:
                  int hotspotY) override {
     if (!capabilities_.cursorPlane)
       return false;
+    if (!kms_.atomic())
+      return setLegacyCursor(std::move(buffer), hotspotX, hotspotY);
     std::uint32_t framebuffer = 0;
     if (buffer) {
       if (buffer->width() > kms_.cursorWidth() ||
@@ -259,6 +269,13 @@ public:
       return;
     cursorX_ = x;
     cursorY_ = y;
+    if (!kms_.atomic()) {
+      // The legacy cursor moves at once, without a flip.
+      if (crtc_ && sessionActive_ && cursorHandle_)
+        drmModeMoveCursor(kms_.fd(), crtc_->id, cursorX_ - hotspotX_,
+                          cursorY_ - hotspotY_);
+      return;
+    }
     cursorDirty_ = true;
     updateCursor();
   }
@@ -360,6 +377,23 @@ private:
     capabilities_.tearing = kms_.asyncFlips();
     capabilities_.hdr = maxLuminance_ > 0 && props_.id("HDR_OUTPUT_METADATA") &&
                         props_.enumValue("Colorspace", "BT2020_RGB");
+    if (!kms_.atomic()) {
+      // Legacy: the cursor ioctls and the CRTC's gamma ramp, nothing else.
+      capabilities_.adaptiveSync = capabilities_.hdr = false;
+      capabilities_.colorMatrix = false;
+      capabilities_.gamma = false;
+      for (Crtc &crtc : kms_.crtcs())
+        if (possibleCrtcs_ & (1u << crtc.index)) {
+          if (drmModeCrtc *info = drmModeGetCrtc(kms_.fd(), crtc.id)) {
+            capabilities_.gamma = info->gamma_size > 0;
+            drmModeFreeCrtc(info);
+          }
+          break;
+        }
+      capabilities_.cursorPlane = true;
+      capabilities_.cursorWidth = kms_.cursorWidth();
+      capabilities_.cursorHeight = kms_.cursorHeight();
+    }
   }
 
   std::optional<drmModeModeInfo> modeInfo(const Mode &mode) const {
@@ -408,6 +442,8 @@ private:
   bool apply(const OutputState &state, bool test) {
     if (!sessionActive_)
       return false;
+    if (!kms_.atomic())
+      return applyLegacy(state, test);
     const bool enabled =
         state.has(OutputState::Enabled) ? state.enabled() : this->enabled();
     const Mode &mode =
@@ -619,6 +655,7 @@ private:
       cursorFlip_ = false;
       // Async flips take no fence: wait for rendering here.
       if (state.fence()) {
+        fenceSource_.reset();
         fence_ = state.fence().duplicate();
         fenceSource_ = loop_.watch(fence_.get(), EventLoop::Readable,
                                    [this, framebuffer](std::uint32_t) {
@@ -760,8 +797,211 @@ private:
       frameRequested_ = false;
       frame.emit();
     }
-    if (cursorDirty_)
+    if (cursorDirty_ && kms_.atomic())
       updateCursor();
+  }
+
+  // Legacy modesetting (Kms::atomic() false): SetCrtc for a mode, page flips
+  // for frames. There is no test commit: `test` checks what can be checked.
+  bool applyLegacy(const OutputState &state, bool test) {
+    const bool enabled =
+        state.has(OutputState::Enabled) ? state.enabled() : this->enabled();
+    const Mode &mode =
+        state.has(OutputState::ModeField) ? state.mode() : this->mode();
+    const PresentMode presentMode = state.has(OutputState::PresentModeField)
+                                        ? state.presentMode()
+                                        : this->presentMode();
+    const bool hasBuffer =
+        state.has(OutputState::BufferField) && state.buffer();
+    std::optional<drmModeModeInfo> info;
+    if (enabled && !(info = modeInfo(mode)))
+      return false;
+    if (presentMode == PresentMode::Adaptive ||
+        (presentMode == PresentMode::Tearing && !capabilities_.tearing) ||
+        (state.has(OutputState::HdrField) && state.hdr()) ||
+        (state.has(OutputState::ColorimetryField) &&
+         state.colorimetry() != Colorimetry::Default) ||
+        (state.has(OutputState::ColorMatrixField) && state.colorMatrix()) ||
+        (state.has(OutputState::GammaField) && !state.gamma().empty() &&
+         !capabilities_.gamma))
+      return false;
+    if (hasBuffer && (!enabled || state.buffer()->width() != mode.width ||
+                      state.buffer()->height() != mode.height))
+      return false;
+    const bool modeset =
+        enabled &&
+        (modeset_ || !this->enabled() ||
+         (state.has(OutputState::ModeField) && !(mode == this->mode())));
+    // SetCrtc needs a framebuffer: a mode is committed with a frame.
+    if (modeset && !hasBuffer && !test)
+      return false;
+    if (!test && flipPending_ && (hasBuffer || modeset || !enabled))
+      return false;
+
+    Crtc *crtc = crtc_;
+    Plane *primary = primary_;
+    if (enabled && !crtc) {
+      for (Crtc &candidate : kms_.crtcs())
+        if (!candidate.owner && (possibleCrtcs_ & (1u << candidate.index))) {
+          crtc = &candidate;
+          break;
+        }
+      if (!crtc || !(primary = kms_.freePlane(Plane::Primary, crtc->index)))
+        return false;
+    }
+    std::uint32_t framebuffer = 0;
+    if (hasBuffer && !(framebuffer = kms_.framebuffer(*state.buffer().get())))
+      return false;
+    if (test || !crtc) {
+      if (!test)
+        applied(state);
+      return true;
+    }
+
+    const int fd = kms_.fd();
+    if (!enabled) {
+      if (drmModeSetCrtc(fd, crtc->id, 0, 0, 0, nullptr, 0, nullptr) != 0) {
+        ++failures_;
+        logWarning("drm: %s: could not turn off (%s)", name_.c_str(),
+                   std::strerror(errno));
+        return false;
+      }
+      logInfo("drm: %s: off", name_.c_str());
+      release();
+      pending_.reset();
+      shown_.reset();
+      flipPending_ = cursorFlip_ = vblankQueued_ = false;
+      applied(state);
+      return true;
+    }
+
+    if (modeset) {
+      // SetCrtc takes no fence: rendering finishes first.
+      if (state.fence()) {
+        pollfd fence{state.fence().get(), POLLIN, 0};
+        while (poll(&fence, 1, -1) < 0 && errno == EINTR) {
+        }
+      }
+      drmModeModeInfo modeInfo = *info;
+      std::uint32_t connector = connector_;
+      if (drmModeSetCrtc(fd, crtc->id, framebuffer, 0, 0, &connector, 1,
+                         &modeInfo) != 0) {
+        ++failures_;
+        logWarning("drm: %s: SetCrtc failed (%s)", name_.c_str(),
+                   std::strerror(errno));
+        return false;
+      }
+      logInfo("drm: %s: %dx%d@%.3f Hz on CRTC %u (legacy)", name_.c_str(),
+              mode.width, mode.height, mode.refresh / 1000.0, crtc->id);
+      if (!crtc_) {
+        crtc_ = crtc;
+        primary_ = primary;
+        crtc->owner = primary->owner = this;
+      }
+      modeset_ = false;
+      pending_ = state.buffer();
+      flipPending_ = true;
+      cursorFlip_ = asyncFlip_ = false;
+      setCrtcDone_->armAfter(std::chrono::nanoseconds(0));
+      // A new mode drops the cursor image on some drivers.
+      if (cursorBuffer_)
+        setLegacyCursor(cursorBuffer_, hotspotX_, hotspotY_);
+    } else if (hasBuffer) {
+      const bool async = presentMode == PresentMode::Tearing;
+      pending_ = state.buffer();
+      flipPending_ = true;
+      cursorFlip_ = false;
+      // Page flips take no fence either: wait for it on the loop.
+      if (state.fence()) {
+        fenceSource_.reset();
+        fence_ = state.fence().duplicate();
+        fenceSource_ = loop_.watch(fence_.get(), EventLoop::Readable,
+                                   [this, framebuffer, async](std::uint32_t) {
+                                     fenceSource_.reset();
+                                     fence_.reset();
+                                     if (!pageFlip(framebuffer, async)) {
+                                       dropped();
+                                       emitFrame();
+                                     }
+                                   });
+      } else if (!pageFlip(framebuffer, async)) {
+        flipPending_ = false;
+        pending_.reset();
+        return false;
+      }
+    }
+    if (state.has(OutputState::GammaField) && !state.gamma().empty()) {
+      const auto &gamma = state.gamma();
+      const auto size = static_cast<int>(gamma.size() / 3);
+      std::vector<std::uint16_t> ramps = gamma;
+      if (drmModeCrtcSetGamma(fd, crtc->id, static_cast<std::uint32_t>(size),
+                              ramps.data(), ramps.data() + size,
+                              ramps.data() + 2 * size) != 0)
+        logWarning("drm: %s: gamma refused (%s)", name_.c_str(),
+                   std::strerror(errno));
+    }
+    if (!stats_->armed())
+      stats_->armAfter(statsInterval_);
+    applied(state);
+    return true;
+  }
+
+  // A legacy page flip to `framebuffer`; async (tearing) when asked and the
+  // driver takes it, else on vblank.
+  bool pageFlip(std::uint32_t framebuffer, bool async) {
+    if (!crtc_)
+      return false;
+    for (const bool tearing : {async, false}) {
+      if (tearing && !capabilities_.tearing)
+        continue;
+      const std::uint32_t flags =
+          DRM_MODE_PAGE_FLIP_EVENT | (tearing ? DRM_MODE_PAGE_FLIP_ASYNC : 0);
+      if (drmModePageFlip(kms_.fd(), crtc_->id, framebuffer, flags, events_) ==
+          0) {
+        asyncFlip_ = tearing;
+        return true;
+      }
+      if (!tearing)
+        break;
+    }
+    ++failures_;
+    logWarning("drm: %s: page flip failed (%s)", name_.c_str(),
+               std::strerror(errno));
+    return false;
+  }
+
+  // The legacy cursor: a buffer handle set on the CRTC, moved by ioctl.
+  bool setLegacyCursor(std::shared_ptr<gfx::Buffer> buffer, int hotspotX,
+                       int hotspotY) {
+    std::uint32_t handle = 0;
+    if (buffer) {
+      const gfx::Dmabuf *dmabuf = buffer->dmabuf();
+      if (!dmabuf || buffer->width() > kms_.cursorWidth() ||
+          buffer->height() > kms_.cursorHeight() ||
+          drmPrimeFDToHandle(kms_.fd(), dmabuf->planes[0].fd.get(), &handle) !=
+              0)
+        return false;
+    }
+    if (crtc_ && sessionActive_ &&
+        drmModeSetCursor(kms_.fd(), crtc_->id, handle,
+                         buffer ? static_cast<std::uint32_t>(buffer->width()) : 0,
+                         buffer ? static_cast<std::uint32_t>(buffer->height())
+                                : 0) != 0) {
+      if (handle)
+        drmCloseBufferHandle(kms_.fd(), handle);
+      return false;
+    }
+    // The CRTC holds the buffer now; the old handle can go.
+    if (cursorHandle_ && cursorHandle_ != handle)
+      drmCloseBufferHandle(kms_.fd(), cursorHandle_);
+    cursorHandle_ = handle;
+    cursorBuffer_ = std::move(buffer);
+    hotspotX_ = hotspotX;
+    hotspotY_ = hotspotY;
+    if (crtc_ && sessionActive_ && handle)
+      drmModeMoveCursor(kms_.fd(), crtc_->id, cursorX_ - hotspotX_,
+                        cursorY_ - hotspotY_);
+    return true;
   }
 
   EventLoop &loop_;
@@ -790,6 +1030,7 @@ private:
   std::unique_ptr<EventLoop::Timer> tick_;
   bool tickWarned_ = false;
   std::unique_ptr<EventLoop::Timer> stats_;
+  std::unique_ptr<EventLoop::Timer> setCrtcDone_;
   std::chrono::seconds statsInterval_{10};
   unsigned frames_ = 0;
   unsigned cursorFlips_ = 0;
@@ -797,6 +1038,8 @@ private:
 
   std::shared_ptr<gfx::Buffer> cursorBuffer_;
   std::uint32_t cursorFramebuffer_ = 0;
+  // Legacy: the cursor buffer's handle while the CRTC shows it.
+  std::uint32_t cursorHandle_ = 0;
   int cursorX_ = 0;
   int cursorY_ = 0;
   int hotspotX_ = 0;

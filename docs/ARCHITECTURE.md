@@ -42,23 +42,6 @@ built and both session libraries link it. LunaDash builds one binary per enabled
 (`lunadash-wayland`, `lunadash-x11`), like `kwin_wayland` and `kwin_x11`. Libraries are
 static by default so LunaDash gets full LTO.
 
-## What LunaDash uses from wlroots today
-
-Survey of `src/` on LunaDash `dev` (88 files touch `wlr_`, about 300 distinct symbols):
-
-| Area | wlroots pieces | Notes for KrakenWX |
-| --- | --- | --- |
-| Scene | `wlr_scene_tree/node/buffer/rect` (~120 tree uses), `for_each_buffer`, `node_at` | Heaviest use. LunaDash builds blur backdrops, rounded-corner clipping, opacity and thumbnails *around* wlroots' scene (`SceneBackdrop.c`, `WindowCorners`, `WindowGlass`). KrakenWX makes these scene features. |
-| Renderer | `wlr_renderer`, render pass, `wlr_texture`, gles2 EGL access, Vulkan selection | LunaDash has its own GL layer (`renderer/opengl`). |
-| Buffers | `wlr_buffer` impl/lock, dmabuf, `wlr_drm_format_set`, syncobj timelines | Explicit sync is required. |
-| Output | `wlr_output`, `wlr_output_state`, modes, custom modes, scale, gamma LUT (night light), `wlr_output_layout`, frame scheduling | Mostly single-output (`primaryOutput`); multi-output stays supported. Night light becomes a colour-pipeline stage so it works with HDR. |
-| Seat / input | `wlr_seat`, `wlr_cursor`, `wlr_xcursor_manager`, `wlr_keyboard`, raw libinput config, pointer constraints, relative pointer | Rebuilt around LunaDash's focus and grab model. |
-| Text input | text-input-v3, input-method-v2, virtual-keyboard | Kept. |
-| Shells | xdg-shell, xdg-decoration, layer-shell, session-lock, xdg-activation | Kept. |
-| Desktop protocols | foreign-toplevel (wlr + ext list), ext-workspace, ext-image-capture-source / copy-capture, screencopy, data-device, data-control, idle-notify / inhibit, presentation-time, viewporter, fractional-scale, single-pixel-buffer, cursor-shape, xdg-output, linux-dmabuf, linux-drm-syncobj, ext-background-effect | Kept. New: tearing-control, color-management-v1, content-type, fifo, commit-timing. |
-| XWayland | `wlr_xwayland` server and surfaces, icons via xcb-ewmh | Wayland session, using the shared X protocol module. |
-| Platforms | `wlr_backend_autocreate` (DRM, nested X11, nested Wayland) | Explicit selection instead of autocreate. |
-
 ## Layout
 
 ```
@@ -466,10 +449,8 @@ onto its four moved points.
 - **Springs** with exact steps for any frame length (LunaDash's `stepSceneSpring`),
   interruptible and retargetable while keeping velocity; **curves** (cubic Bézier,
   steps); **timers** on the same clock that sequence animations.
-- **Animated values** (`Animated<T>`) that hold their current value, target, curve or
-  spring, and a config that can inherit from a parent config, so one LunaDash setting can
-  tune a whole family of animations (as Hyprland does with hyprutils' animation tree).
-  Bézier curves are baked into lookup tables once.
+- **Animation configs** that inherit from a parent config, so one LunaDash setting can
+  tune a whole family of animations. Bézier curves are baked into lookup tables once.
 - **Property animations** on any scene property: transform components, opacity, clip
   radius, layer, mesh parameters and effect uniforms.
 - Only outputs that show a running animation schedule frames; damage covers the animated
@@ -501,32 +482,6 @@ fullscreen windows.
 Both are design references. KrakenWX's code is its own; if code is ever taken from them,
 it keeps their BSD-3-Clause notice.
 
-## Taken from LunaDash
-
-Generic pieces of LunaDash move into KrakenWX instead of being rewritten. LunaDash keeps
-its copies until it switches to the library.
-
-| LunaDash source | KrakenWX | When |
-| --- | --- | --- |
-| `core/geometry/Geometry.hpp` | `core/Geometry.hpp` | skeleton |
-| `core/log/Log`, `core/log/StallTrace` | `core/Log`, `core/StallTrace` (wired into `EventLoop`) | skeleton |
-| `core/process/LoopTask` | `core/LoopTask` (on `core::EventLoop`) | skeleton |
-| `window/animation/SceneAnimation` (`SceneSpring`, `stepSceneSpring`) | `anim/Spring` | skeleton |
-| `window/animation/SceneAnimation` (`Motion`, snapshots) | `anim::Animated` (a `Motion` is an `Animated<std::array<float, 4>>`), `scene::Snapshot` | anim (done) |
-| `core/templates/WaylandSlot.hpp`, `LunaClint.hpp` (`listen<>`) | `wayland/server/Slot.hpp` | surfaces |
-| `core/templates/Feature.hpp`, `Renderer.hpp` | `render/Renderer.hpp` concept | renderer |
-| `renderer/opengl/*` (GL dispatch, shaders, programs, textures, framebuffers) | `render/gles/` | renderer |
-| `renderer/opengl/shaders/*`, `blur/BlurPass` | `render/shaders/`, `effects/Kawase*` | effects (done) |
-| `renderer/clip/CornerGeometry` | replaced by SDF corners on leaves and tree clips | scene (done) |
-| `renderer/color/NightColor` | `render::nightLightMatrix` (output encoding), `ColorMatrix::nightLight` | effects (done) |
-| `renderer/blur/SceneBackdrop`, `WindowGlass` | `scene::Blur` backdrop effect | effects (done) |
-| `renderer/capture/ThumbnailReadback` | `scene::Painter::capture` | scene (done) |
-
-Each piece moves with the module that first uses it, so nothing sits in the library
-unbuilt or untested. Policy stays in LunaDash: window animation profiles, templates and
-which animation runs when (`AnimationProfile`, `WindowTemplate`) decide *what* to animate;
-KrakenWX provides *how*.
-
 ## Dependencies
 
 Common: libdrm, gbm, egl, glesv2, vulkan, shaderc (`glslc` at build time, the library
@@ -535,12 +490,3 @@ Wayland session: wayland-server, wayland-client, wayland-protocols, wayland-scan
 libinput, libseat, libudev, xkbcommon, libdisplay-info, libxcvt, xcb (XWayland WM), Xwayland at
 run time. X11 session: xcb with composite, damage, xfixes, present, randr, xinput, dri3,
 sync, shape, xkb, and xkbcommon-x11.
-
-## Migration in LunaDash
-
-LunaDash keeps building against wlroots until KrakenWX covers a whole layer. Order: core
-and gfx; renderers; scene with layers, snapshots and effects; animation engine; Wayland session output with the DRM, headless and nested Wayland and X11 platforms;
-surfaces and xdg-shell; seat and input; the remaining protocols; XWayland; then the X11
-session. Each step lands behind LunaDash's existing component boundaries
-(`OutputComponent`, `XdgShellComponent`, `PointerComponent`, …), not through a wlroots
-compatibility layer.

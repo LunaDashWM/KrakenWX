@@ -139,6 +139,8 @@ xcb_pixmap_t PresentTarget::import(const gfx::BufferLock &lock) {
 void PresentTarget::present(gfx::BufferLock buffer, Region damage,
                             UniqueFd fence, bool async) {
   Frame frame{std::move(buffer), std::move(damage), async};
+  // The old watch goes before its fd (see EventLoop::watch).
+  fenceSource_.reset();
   fence_ = std::move(fence);
   if (!fence_) {
     submit(frame);

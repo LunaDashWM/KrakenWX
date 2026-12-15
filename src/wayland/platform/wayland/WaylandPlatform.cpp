@@ -342,6 +342,8 @@ bool WaylandOutput::commit(const OutputState &state) {
   if (!state.has(OutputState::BufferField) || !state.buffer())
     return true;
   // Attached once rendering into it is done.
+  // The old watch goes before its fd (see EventLoop::watch).
+  fenceSource_.reset();
   fence_ = state.fence() ? state.fence().duplicate() : UniqueFd();
   if (!fence_) {
     submit(state);

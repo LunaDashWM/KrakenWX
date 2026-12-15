@@ -48,7 +48,9 @@ public:
       return true;
     pending_ = state.buffer();
     tearing_ = presentMode() == PresentMode::Tearing;
-    // Shown once rendering into it is done.
+    // Shown once rendering into it is done. The old watch goes before its
+    // fd: epoll keeps a closed fd's registration while a duplicate lives.
+    fenceSource_.reset();
     fence_ = state.fence() ? state.fence().duplicate() : UniqueFd();
     if (fence_)
       fenceSource_ =
@@ -108,8 +110,9 @@ private:
 
   EventLoop &loop_;
   std::unique_ptr<EventLoop::Timer> timer_;
-  std::unique_ptr<EventLoop::Source> fenceSource_;
+  // Declared before its watch, so the watch is destroyed first.
   UniqueFd fence_;
+  std::unique_ptr<EventLoop::Source> fenceSource_;
   gfx::BufferLock pending_;
   gfx::BufferLock shown_;
   anim::Time grid_{};

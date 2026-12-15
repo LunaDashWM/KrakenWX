@@ -80,8 +80,9 @@ private:
   std::uint8_t opcode_;
   std::uint32_t eid_;
   std::unordered_map<const gfx::Buffer *, std::unique_ptr<Imported>> imported_;
-  std::unique_ptr<EventLoop::Source> fenceSource_;
+  // Declared before its watch, so the watch is destroyed first.
   UniqueFd fence_;
+  std::unique_ptr<EventLoop::Source> fenceSource_;
   std::uint32_t serial_ = 0;
   int inFlight_ = 0;
   bool async_ = false;

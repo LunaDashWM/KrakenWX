@@ -71,6 +71,9 @@ public:
   EventLoop(const EventLoop &) = delete;
   EventLoop &operator=(const EventLoop &) = delete;
 
+  // Calls `handler` with the events that occur on `fd`. `fd` must stay open
+  // until the source is destroyed: epoll keeps the registration of a closed
+  // fd while a duplicate of it lives, and would report it to a freed source.
   [[nodiscard]] std::unique_ptr<Source> watch(int fd, std::uint32_t events,
                                               Handler handler);
   // nullptr when the system has no timer to give.

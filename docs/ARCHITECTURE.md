@@ -293,7 +293,14 @@ dmabuf copy goes on the plane and that output leaves the cursor's tree out; else
 is drawn in the scene. `SceneOutput` shows a scene on an output: it picks
 a format both the renderer and the plane take, renders into a swapchain when the scene
 changed there (only frame callbacks go out otherwise), commits the frame with its fence,
-and applies a mode, scale, transform and layout position as one test-then-commit.
+and applies a mode, scale, transform and layout position as one test-then-commit. When
+the scene's scanout candidate (a client dmabuf covering the output texel for texel, with
+no encoding) exists, it commits that buffer instead of rendering: direct scanout, falling
+back to rendering for a format and modifier the plane refused. `setPresentation()`
+switches the present mode and content type with the next frame, without a modeset.
+HDR (`Config::hdr`) renders into a 10-bit target with PQ encoding in BT.2020, SDR white
+at `Config::sdrWhite` nits, and sends the HDR10 metadata, colorimetry and `max bpc`;
+`setColorTransform()` (night light) composes with it.
 `seat/` and `input/`
 implement one seat with LunaDash's focus model on libinput and xkbcommon, with typed
 device configuration (accel profile and speed, tap, natural scroll, disable-while-typing).

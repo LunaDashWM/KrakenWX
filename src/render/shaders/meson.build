@@ -11,6 +11,7 @@ embedded_shaders = files(
     'Rect.frag',
     'Fullscreen.vert',
     'Encode.frag',
+    'EffectParams.glsl',
     'Effect.glsl',
     'EffectMain.glsl',
     'effects/Backdrop.glsl',

@@ -3,11 +3,16 @@
 
 #include <GLES2/gl2ext.h>
 #include <drm_fourcc.h>
+#include <poll.h>
 #include <sys/stat.h>
 #include <xf86drm.h>
 
+#include <cerrno>
+#include <cstdlib>
 #include <initializer_list>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace kwx::render::gles {
@@ -31,6 +36,7 @@ struct Egl::Procs {
       nullptr;
   PFNGLDEBUGMESSAGECALLBACKKHRPROC debugMessageCallback = nullptr;
   PFNGLDEBUGMESSAGECONTROLKHRPROC glDebugMessageControl = nullptr;
+  PFNGLGETGRAPHICSRESETSTATUSEXTPROC resetStatus = nullptr;
 };
 
 namespace {
@@ -60,6 +66,21 @@ bool requireAll(const char *list, std::initializer_list<std::string_view> names,
       complete = false;
     }
   return complete;
+}
+
+// OpenGL ES versions to try, newest first, times ten; KRAKENWX_GLES_VERSION
+// ("3.0", "2.0", ...) caps them, for drivers that misreport or for testing.
+std::vector<int> contextVersions() {
+  std::vector<int> versions{32, 31, 30, 20};
+  if (const char *cap = std::getenv("KRAKENWX_GLES_VERSION")) {
+    const std::string_view text(cap);
+    if (text.size() == 3 && text[1] == '.' && text[0] >= '2' && text[0] <= '3' &&
+        text[2] >= '0' && text[2] <= '9') {
+      const int limit = (text[0] - '0') * 10 + (text[2] - '0');
+      std::erase_if(versions, [&](int version) { return version > limit; });
+    }
+  }
+  return versions;
 }
 
 template <typename Proc> bool load(Proc &proc, const char *name) {
@@ -168,15 +189,10 @@ bool Egl::initialize(gfx::Device &device) {
   const char *extensions = eglQueryString(display_, EGL_EXTENSIONS);
   if (!requireAll(extensions,
                   {"EGL_KHR_surfaceless_context", "EGL_KHR_no_config_context",
-                   "EGL_KHR_image_base", "EGL_EXT_image_dma_buf_import",
-                   "EGL_ANDROID_native_fence_sync", "EGL_KHR_wait_sync"},
+                   "EGL_KHR_image_base", "EGL_EXT_image_dma_buf_import"},
                   "the EGL display") ||
       !load(procs_->createImage, "eglCreateImageKHR") ||
       !load(procs_->destroyImage, "eglDestroyImageKHR") ||
-      !load(procs_->createSync, "eglCreateSyncKHR") ||
-      !load(procs_->destroySync, "eglDestroySyncKHR") ||
-      !load(procs_->waitSync, "eglWaitSyncKHR") ||
-      !load(procs_->dupNativeFence, "eglDupNativeFenceFDANDROID") ||
       !load(procs_->imageTargetTexture, "glEGLImageTargetTexture2DOES") ||
       !load(procs_->imageTargetRenderbuffer,
             "glEGLImageTargetRenderbufferStorageOES"))
@@ -198,15 +214,13 @@ bool Egl::initialize(gfx::Device &device) {
     return false;
   makeCurrent();
   const char *gl = reinterpret_cast<const char *>(glGetString(GL_EXTENSIONS));
-  if (!requireAll(gl,
-                  {"GL_OES_EGL_image", "GL_OES_EGL_image_external_essl3",
-                   "GL_EXT_color_buffer_half_float",
-                   "GL_EXT_texture_format_BGRA8888"},
+  if (!requireAll(gl, {"GL_OES_EGL_image", "GL_EXT_texture_format_BGRA8888"},
                   "OpenGL ES"))
     return false;
   logInfo("GL renderer: %s, %s",
           reinterpret_cast<const char *>(glGetString(GL_RENDERER)),
           reinterpret_cast<const char *>(glGetString(GL_VERSION)));
+  queryCapabilities(extensions);
   if (hasExtension(gl, "GL_KHR_debug") &&
       load(procs_->debugMessageCallback, "glDebugMessageCallbackKHR") &&
       load(procs_->glDebugMessageControl, "glDebugMessageControlKHR")) {
@@ -283,22 +297,29 @@ bool Egl::chooseDisplay(gfx::Device &device, const char *client) {
 bool Egl::createContext(const char *extensions) {
   if (!eglBindAPI(EGL_OPENGL_ES_API))
     return false;
-  std::vector<EGLint> attributes{EGL_CONTEXT_MAJOR_VERSION, 3,
-                                 EGL_CONTEXT_MINOR_VERSION, 2};
-  if (hasExtension(extensions, "EGL_IMG_context_priority"))
-    attributes.insert(attributes.end(), {EGL_CONTEXT_PRIORITY_LEVEL_IMG,
-                                         EGL_CONTEXT_PRIORITY_HIGH_IMG});
-  if (hasExtension(extensions, "EGL_EXT_create_context_robustness")) {
-    attributes.insert(attributes.end(),
-                      {EGL_CONTEXT_OPENGL_RESET_NOTIFICATION_STRATEGY_EXT,
-                       EGL_LOSE_CONTEXT_ON_RESET_EXT});
-    resetNotification_ = true;
+  const bool robust =
+      hasExtension(extensions, "EGL_EXT_create_context_robustness");
+  for (const int version : contextVersions()) {
+    std::vector<EGLint> attributes{EGL_CONTEXT_MAJOR_VERSION, version / 10,
+                                   EGL_CONTEXT_MINOR_VERSION, version % 10};
+    if (hasExtension(extensions, "EGL_IMG_context_priority"))
+      attributes.insert(attributes.end(), {EGL_CONTEXT_PRIORITY_LEVEL_IMG,
+                                           EGL_CONTEXT_PRIORITY_HIGH_IMG});
+    if (robust)
+      attributes.insert(attributes.end(),
+                        {EGL_CONTEXT_OPENGL_RESET_NOTIFICATION_STRATEGY_EXT,
+                         EGL_LOSE_CONTEXT_ON_RESET_EXT});
+    attributes.push_back(EGL_NONE);
+    context_ = eglCreateContext(display_, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT,
+                                attributes.data());
+    if (context_ != EGL_NO_CONTEXT) {
+      capabilities_.version = version;
+      resetNotification_ = robust;
+      break;
+    }
   }
-  attributes.push_back(EGL_NONE);
-  context_ = eglCreateContext(display_, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT,
-                              attributes.data());
   if (context_ == EGL_NO_CONTEXT) {
-    logCritical("EGL: no OpenGL ES 3.2 context (%s).",
+    logCritical("EGL: no OpenGL ES context, 2.0 or newer (%s).",
                 eglErrorName(eglGetError()));
     return false;
   }
@@ -310,6 +331,50 @@ bool Egl::createContext(const char *extensions) {
       logInfo("EGL: high context priority was not granted.");
   }
   return true;
+}
+
+void Egl::queryCapabilities(const char *extensions) {
+  const char *gl = reinterpret_cast<const char *>(glGetString(GL_EXTENSIONS));
+  Capabilities &c = capabilities_;
+  const bool es3 = c.version >= 30;
+  c.halfFloatTarget =
+      c.version >= 32 || (es3 && hasExtension(gl, "GL_EXT_color_buffer_half_float"));
+  c.nativeFences =
+      hasExtension(extensions, "EGL_ANDROID_native_fence_sync") &&
+      hasExtension(extensions, "EGL_KHR_wait_sync") &&
+      load(procs_->createSync, "eglCreateSyncKHR") &&
+      load(procs_->destroySync, "eglDestroySyncKHR") &&
+      load(procs_->waitSync, "eglWaitSyncKHR") &&
+      load(procs_->dupNativeFence, "eglDupNativeFenceFDANDROID");
+  c.externalImages = hasExtension(gl, es3 ? "GL_OES_EGL_image_external_essl3"
+                                          : "GL_OES_EGL_image_external");
+  c.derivatives = es3 || hasExtension(gl, "GL_OES_standard_derivatives");
+  if (!es3) {
+    GLint range[2] = {}, precision = 0;
+    glGetShaderPrecisionFormat(GL_FRAGMENT_SHADER, GL_HIGH_FLOAT, range,
+                               &precision);
+    c.fragmentHighp = precision > 0;
+  }
+  c.unpackRowLength = es3 || hasExtension(gl, "GL_EXT_unpack_subimage");
+  c.packRowLength = es3 || hasExtension(gl, "GL_NV_pack_subimage");
+  if (resetNotification_ && c.version < 32 &&
+      !((hasExtension(gl, "GL_EXT_robustness") &&
+         load(procs_->resetStatus, "glGetGraphicsResetStatusEXT")) ||
+        (hasExtension(gl, "GL_KHR_robustness") &&
+         load(procs_->resetStatus, "glGetGraphicsResetStatusKHR"))))
+    resetNotification_ = false;
+
+  std::string missing;
+  for (const auto &[has, what] :
+       {std::pair{c.halfFloatTarget, "FP16 targets (linear composition at 8 bits)"},
+        {c.nativeFences, "native fences (CPU waits)"},
+        {c.externalImages, "external images (no YUV buffers)"},
+        {c.derivatives, "derivatives (aliased corners)"},
+        {c.fragmentHighp, "highp (mediump shading)"}})
+    if (!has)
+      missing += missing.empty() ? std::string(what) : std::string(", ") + what;
+  logInfo("OpenGL ES %d.%d renderer%s%s", c.version / 10, c.version % 10,
+          missing.empty() ? "" : "; without ", missing.c_str());
 }
 
 void Egl::queryFormats() {
@@ -344,7 +409,9 @@ void Egl::queryFormats() {
     // The implicit modifier works when every modifier of the format works.
     bool allExternal = !modifiers.empty();
     for (std::size_t i = 0; i < modifiers.size(); ++i) {
-      textureFormats_.add(format, modifiers[i]);
+      // External-only images need a shader that samples them.
+      if (!externalOnly[i] || capabilities_.externalImages)
+        textureFormats_.add(format, modifiers[i]);
       if (externalOnly[i])
         externalOnly_.add(format, modifiers[i]);
       else {
@@ -353,7 +420,8 @@ void Egl::queryFormats() {
           renderFormats_.add(format, modifiers[i]);
       }
     }
-    textureFormats_.add(format, DRM_FORMAT_MOD_INVALID);
+    if (!allExternal || capabilities_.externalImages)
+      textureFormats_.add(format, DRM_FORMAT_MOD_INVALID);
     if (allExternal)
       externalOnly_.add(format, DRM_FORMAT_MOD_INVALID);
     else if (renderable)
@@ -461,6 +529,11 @@ void Egl::imageTargetRenderbuffer(EGLImageKHR image) const {
 }
 
 UniqueFd Egl::createFence() const {
+  if (!capabilities_.nativeFences) {
+    // No sync file to hand on: the commands are done when this returns.
+    glFinish();
+    return {};
+  }
   EGLSyncKHR sync =
       procs_->createSync(display_, EGL_SYNC_NATIVE_FENCE_ANDROID, nullptr);
   if (sync == EGL_NO_SYNC_KHR)
@@ -473,6 +546,15 @@ UniqueFd Egl::createFence() const {
 }
 
 bool Egl::waitFence(UniqueFd syncFile) const {
+  if (!capabilities_.nativeFences) {
+    // The GPU cannot wait for it: wait here until it signals.
+    pollfd fence{syncFile.get(), POLLIN, 0};
+    int result;
+    do
+      result = poll(&fence, 1, -1);
+    while (result < 0 && errno == EINTR);
+    return result > 0;
+  }
   const EGLint attributes[] = {EGL_SYNC_NATIVE_FENCE_FD_ANDROID, syncFile.get(),
                                EGL_NONE};
   EGLSyncKHR sync =
@@ -486,7 +568,11 @@ bool Egl::waitFence(UniqueFd syncFile) const {
 }
 
 bool Egl::lost() const {
-  return resetNotification_ && glGetGraphicsResetStatus() != GL_NO_ERROR;
+  if (!resetNotification_)
+    return false;
+  const GLenum status = procs_->resetStatus ? procs_->resetStatus()
+                                            : glGetGraphicsResetStatus();
+  return status != GL_NO_ERROR;
 }
 
 } // namespace kwx::render::gles

@@ -1,27 +1,13 @@
-// The interface every effect is compiled against. An effect defines
-// `vec4 effect()`, returning premultiplied colour; the quad's rounded corners
-// and opacity are applied after it.
-PARAMS EffectParams {
-  vec4 column0;
-  vec4 column1;
-  vec4 column2;
-  // Texture coordinates of `image`: origin xy, extent zw.
-  vec4 source;
-  // Quad width and height, opacity, decode transfer of `image`.
-  vec4 shape;
-  vec4 radii;
-  vec4 color;
-  // The effect's own parameters.
-  vec4 u[8];
-} p;
-
+// The interface every effect is compiled against, after EffectParams.glsl.
+// An effect defines `vec4 effect()`, returning premultiplied colour; the
+// quad's rounded corners and opacity are applied after it.
 BINDING(0) uniform sampler2D image;
 BINDING(1) uniform sampler2D image1;
 
 // Texture coordinates of `image`, and the position in quad units.
-layout(location = 0) in vec2 uv;
-layout(location = 1) in vec2 local;
-layout(location = 0) out vec4 fragColor;
+VARYING_IN(0) vec2 uv;
+VARYING_IN(1) vec2 local;
+FRAGMENT_OUTPUT
 
 // Samples `image` decoded for the target.
 vec4 sampleImage(vec2 at) {

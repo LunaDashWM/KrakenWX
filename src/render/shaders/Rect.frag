@@ -1,7 +1,7 @@
-layout(location = 0) in vec2 uv;
-layout(location = 1) in vec2 local;
-layout(location = 0) out vec4 color;
+VARYING_IN(0) vec2 uv;
+VARYING_IN(1) vec2 local;
+FRAGMENT_OUTPUT
 
 void main() {
-  color = p.color * roundedCoverage(local, p.shape.xy, p.radii);
+  fragColor = p.color * roundedCoverage(local, p.shape.xy, p.radii);
 }

@@ -4,6 +4,7 @@
 #include "krakenwx/render/Types.hpp"
 #include "krakenwx/render/gles/Egl.hpp"
 
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -14,6 +15,23 @@
 namespace kwx::render::gles {
 
 class Renderer;
+
+// A linked program. Before OpenGL ES 3.0 there are no uniform buffers: its
+// parameters go to plain uniforms, one vec4 slot of the parameter struct
+// (render/Parameters.hpp) after another.
+struct Program {
+  struct Uniform {
+    GLint location = -1;
+    // The first vec4 slot of the parameters it takes, and how many.
+    int slot = 0;
+    int count = 1;
+  };
+  GLuint id = 0;
+  std::vector<Uniform> uniforms;
+};
+
+// The parameter block a program declares (render/shaders/*Params).
+enum class ParameterBlock { Quad, Effect, Encode };
 
 // Something to sample: an imported buffer, uploaded pixels, or an offscreen
 // layer the renderer draws into.
@@ -59,11 +77,11 @@ public:
 private:
   friend Renderer;
   friend class Pass;
-  Effect(Renderer &renderer, GLuint program)
-      : renderer_(renderer), program_(program) {}
+  Effect(Renderer &renderer, Program program)
+      : renderer_(renderer), program_(std::move(program)) {}
 
   Renderer &renderer_;
-  GLuint program_;
+  Program program_;
 };
 
 // Draws into one target. Every draw is clipped to the damage given at begin().
@@ -154,9 +172,6 @@ private:
   friend Effect;
   friend Pass;
 
-  struct Program {
-    GLuint id = 0;
-  };
   struct RenderBuffer {
     EGLImageKHR image = EGL_NO_IMAGE_KHR;
     GLuint renderbuffer = 0;
@@ -170,9 +185,22 @@ private:
 
   explicit Renderer(std::unique_ptr<Egl> egl) : egl_(std::move(egl)) {}
   bool initialize();
+  // Compiles one stage for this context's OpenGL ES version.
+  GLuint compile(GLenum stage, std::initializer_list<std::string_view> parts,
+                 bool external = false) const;
+  // Links `vertex` (kept when `shared`) and `fragment`, and binds what the
+  // shading language version cannot bind itself.
+  Program link(GLuint vertex, GLuint fragment, ParameterBlock block,
+               bool shared = false) const;
   GLuint framebufferFor(gfx::Buffer &buffer);
-  // Copies parameters into the uniform ring and binds them at binding 0.
-  void bindParameters(const void *data, GLsizeiptr size);
+  // Hands `program` its parameters: through the uniform ring at binding 0,
+  // or as plain uniforms before OpenGL ES 3.0.
+  void setParameters(const Program &program, const void *data,
+                     GLsizeiptr size);
+  // Uploads `box` of `pixels` (rows `stride` bytes apart) into the bound
+  // texture, row by row where the context has no unpack row length.
+  void uploadBox(const Rect &box, const std::uint8_t *pixels, int stride,
+                 int bytesPerPixel, GLenum format, GLenum type) const;
 
   std::unique_ptr<Egl> egl_;
   Program texture2d_;
@@ -180,8 +208,13 @@ private:
   Program rect_;
   Program encode_;
   GLuint quadVertex_ = 0;
+  // Effects' vertex stage, declaring EffectParams as their fragment stage does.
+  GLuint effectVertex_ = 0;
   std::unique_ptr<Texture> blank_;
   GLuint vertexArray_ = 0;
+  // OpenGL ES 2.0: the unit square's corners, for want of gl_VertexID.
+  GLuint cornerBuffer_ = 0;
+  bool warnedPrecision_ = false;
   GLuint uniformRing_ = 0;
   GLintptr uniformOffset_ = 0;
   GLint uniformAlignment_ = 256;

@@ -546,7 +546,8 @@ std::unique_ptr<Effect> Renderer::createEffect(std::string_view source) {
   using namespace shaders;
   std::string text = "#version 320 es\n";
   for (const auto part :
-       {Prelude_glsl, Coverage_glsl, Effect_glsl, source, EffectMain_glsl})
+       {Prelude_glsl, Coverage_glsl, EffectParams_glsl, Effect_glsl, source,
+        EffectMain_glsl})
     text += part;
   shaderc_compile_options_t options = shaderc_compile_options_initialize();
   shaderc_compile_options_set_target_env(options, shaderc_target_env_vulkan,

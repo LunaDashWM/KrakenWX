@@ -1,4 +1,4 @@
-layout(location = 0) out vec2 uv;
+VARYING_OUT(0) vec2 uv;
 
 void main() {
   uv = UNIT_CORNER;

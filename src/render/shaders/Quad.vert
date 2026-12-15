@@ -1,5 +1,5 @@
-layout(location = 0) out vec2 uv;
-layout(location = 1) out vec2 local;
+VARYING_OUT(0) vec2 uv;
+VARYING_OUT(1) vec2 local;
 
 void main() {
   vec2 corner = UNIT_CORNER;

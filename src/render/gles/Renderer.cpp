@@ -61,8 +61,68 @@ const UploadFormat *uploadFormat(std::uint32_t fourcc) {
   return nullptr;
 }
 
-GLuint compile(GLenum stage, std::initializer_list<std::string_view> parts) {
-  std::string source = "#version 320 es\n";
+// The vec4 members of each parameter block, in order (render/Parameters.hpp);
+// `u` is the effect's array of eight.
+struct BlockMember {
+  const char *name;
+  int count;
+};
+constexpr BlockMember kQuadMembers[] = {{"column0", 1}, {"column1", 1},
+                                        {"column2", 1}, {"source", 1},
+                                        {"shape", 1},   {"radii", 1},
+                                        {"color", 1}};
+constexpr BlockMember kEncodeMembers[] = {
+    {"column0", 1}, {"column1", 1}, {"column2", 1}, {"options", 1}};
+static_assert(sizeof(QuadParams) == sizeof kQuadMembers / sizeof *kQuadMembers * 16);
+static_assert(sizeof(EncodeParams) ==
+              sizeof kEncodeMembers / sizeof *kEncodeMembers * 16);
+static_assert(sizeof(EffectParams) == sizeof(QuadParams) + 8 * 16);
+
+const char *blockName(ParameterBlock block) {
+  switch (block) {
+  case ParameterBlock::Quad: return "QuadParams";
+  case ParameterBlock::Effect: return "EffectParams";
+  case ParameterBlock::Encode: return "EncodeParams";
+  }
+  return "";
+}
+
+} // namespace
+
+Texture::~Texture() {
+  Egl::Current current(*renderer_.egl_);
+  if (framebuffer_)
+    glDeleteFramebuffers(1, &framebuffer_);
+  glDeleteTextures(1, &id_);
+  renderer_.egl_->destroyImage(image_);
+}
+
+GLuint Renderer::compile(GLenum stage,
+                         std::initializer_list<std::string_view> parts,
+                         bool external) const {
+  const auto &caps = egl_->capabilities();
+  std::string source;
+  switch (caps.version) {
+  case 32: source = "#version 320 es\n"; break;
+  case 31: source = "#version 310 es\n"; break;
+  case 30: source = "#version 300 es\n#define GLES3_0\n"; break;
+  default: source = "#version 100\n#define GLES2\n"; break;
+  }
+  if (!caps.fragmentHighp)
+    source += "#define MEDIUMP\n";
+  // Extensions come before anything but the preprocessor.
+  if (caps.version < 30) {
+    if (stage == GL_FRAGMENT_SHADER && caps.derivatives)
+      source += "#extension GL_OES_standard_derivatives : enable\n";
+    if (external)
+      source += "#extension GL_OES_EGL_image_external : require\n";
+  } else if (external) {
+    source += "#extension GL_OES_EGL_image_external_essl3 : require\n";
+  }
+  if (external)
+    source += "#define EXTERNAL\n";
+  if (stage == GL_VERTEX_SHADER)
+    source += "#define VERTEX_STAGE\n";
   for (const auto part : parts)
     source += part;
   const GLuint shader = glCreateShader(stage);
@@ -81,42 +141,69 @@ GLuint compile(GLenum stage, std::initializer_list<std::string_view> parts) {
   return shader;
 }
 
-// Links and deletes `fragment`; `vertex` is kept when `shared`.
-GLuint link(GLuint vertex, GLuint fragment, bool shared = false) {
+Program Renderer::link(GLuint vertex, GLuint fragment, ParameterBlock block,
+                       bool shared) const {
+  const int version = egl_->capabilities().version;
   if (!vertex || !fragment) {
     if (!shared)
       glDeleteShader(vertex);
     glDeleteShader(fragment);
-    return 0;
+    return {};
   }
-  const GLuint program = glCreateProgram();
-  glAttachShader(program, vertex);
-  glAttachShader(program, fragment);
-  glLinkProgram(program);
-  glDetachShader(program, vertex);
+  Program program;
+  program.id = glCreateProgram();
+  glAttachShader(program.id, vertex);
+  glAttachShader(program.id, fragment);
+  if (version < 30)
+    glBindAttribLocation(program.id, 0, "kwxCorner");
+  glLinkProgram(program.id);
+  glDetachShader(program.id, vertex);
   if (!shared)
     glDeleteShader(vertex);
   glDeleteShader(fragment);
   GLint ok = GL_FALSE;
-  glGetProgramiv(program, GL_LINK_STATUS, &ok);
+  glGetProgramiv(program.id, GL_LINK_STATUS, &ok);
   if (!ok) {
     char log[2048];
-    glGetProgramInfoLog(program, sizeof log, nullptr, log);
+    glGetProgramInfoLog(program.id, sizeof log, nullptr, log);
     logCritical("GLES renderer: program link failed: %s", log);
-    glDeleteProgram(program);
-    return 0;
+    glDeleteProgram(program.id);
+    return {};
+  }
+  if (version >= 31)
+    return program;
+  // No binding layouts: samplers and the parameter block are bound by name.
+  glUseProgram(program.id);
+  if (const GLint image = glGetUniformLocation(program.id, "image"); image >= 0)
+    glUniform1i(image, 0);
+  if (const GLint image1 = glGetUniformLocation(program.id, "image1");
+      image1 >= 0)
+    glUniform1i(image1, 1);
+  if (version >= 30) {
+    const GLuint index = glGetUniformBlockIndex(program.id, blockName(block));
+    if (index != GL_INVALID_INDEX)
+      glUniformBlockBinding(program.id, index, 0);
+    return program;
+  }
+  // GLSL ES 1.00: the block is a uniform struct `p`; find each member.
+  const auto add = [&](const BlockMember &member, int slot) {
+    const std::string name = std::string("p.") + member.name +
+                             (member.count > 1 ? "[0]" : "");
+    const GLint location = glGetUniformLocation(program.id, name.c_str());
+    if (location >= 0)
+      program.uniforms.push_back({location, slot, member.count});
+  };
+  int slot = 0;
+  if (block == ParameterBlock::Encode) {
+    for (const auto &member : kEncodeMembers)
+      add(member, slot++);
+  } else {
+    for (const auto &member : kQuadMembers)
+      add(member, slot++);
+    if (block == ParameterBlock::Effect)
+      add({"u", 8}, slot);
   }
   return program;
-}
-
-} // namespace
-
-Texture::~Texture() {
-  Egl::Current current(*renderer_.egl_);
-  if (framebuffer_)
-    glDeleteFramebuffers(1, &framebuffer_);
-  glDeleteTextures(1, &id_);
-  renderer_.egl_->destroyImage(image_);
 }
 
 std::unique_ptr<Renderer> Renderer::create(gfx::Device &device) {
@@ -132,36 +219,50 @@ std::unique_ptr<Renderer> Renderer::create(gfx::Device &device) {
 bool Renderer::initialize() {
   Egl::Current current(*egl_);
   using namespace shaders;
+  const auto &caps = egl_->capabilities();
   quadVertex_ =
       compile(GL_VERTEX_SHADER, {Prelude_glsl, QuadParams_glsl, Quad_vert});
-  if (!quadVertex_)
+  effectVertex_ =
+      compile(GL_VERTEX_SHADER, {Prelude_glsl, EffectParams_glsl, Quad_vert});
+  if (!quadVertex_ || !effectVertex_)
     return false;
-  texture2d_.id =
+  texture2d_ =
       link(quadVertex_,
            compile(GL_FRAGMENT_SHADER, {Prelude_glsl, QuadParams_glsl,
                                         Coverage_glsl, Texture_frag}),
-           true);
-  textureExternal_.id = link(
-      quadVertex_,
-      compile(GL_FRAGMENT_SHADER,
-              {"#extension GL_OES_EGL_image_external_essl3 : require\n"
-               "#define EXTERNAL\n",
-               Prelude_glsl, QuadParams_glsl, Coverage_glsl, Texture_frag}),
-      true);
-  rect_.id = link(quadVertex_,
-                  compile(GL_FRAGMENT_SHADER, {Prelude_glsl, QuadParams_glsl,
-                                               Coverage_glsl, Rect_frag}),
-                  true);
-  encode_.id = link(compile(GL_VERTEX_SHADER, {Prelude_glsl, Fullscreen_vert}),
-                    compile(GL_FRAGMENT_SHADER, {Prelude_glsl, Encode_frag}));
-  if (!texture2d_.id || !textureExternal_.id || !rect_.id || !encode_.id)
+           ParameterBlock::Quad, true);
+  // Without a way to sample external images, those formats are not offered.
+  if (caps.externalImages)
+    textureExternal_ =
+        link(quadVertex_,
+             compile(GL_FRAGMENT_SHADER,
+                     {Prelude_glsl, QuadParams_glsl, Coverage_glsl, Texture_frag},
+                     true),
+             ParameterBlock::Quad, true);
+  rect_ = link(quadVertex_,
+               compile(GL_FRAGMENT_SHADER, {Prelude_glsl, QuadParams_glsl,
+                                            Coverage_glsl, Rect_frag}),
+               ParameterBlock::Quad, true);
+  encode_ = link(compile(GL_VERTEX_SHADER, {Prelude_glsl, Fullscreen_vert}),
+                 compile(GL_FRAGMENT_SHADER, {Prelude_glsl, Encode_frag}),
+                 ParameterBlock::Encode);
+  if (!texture2d_.id || (caps.externalImages && !textureExternal_.id) ||
+      !rect_.id || !encode_.id)
     return false;
 
-  glGenVertexArrays(1, &vertexArray_);
-  glGenBuffers(1, &uniformRing_);
-  glBindBuffer(GL_UNIFORM_BUFFER, uniformRing_);
-  glBufferData(GL_UNIFORM_BUFFER, kUniformRingSize, nullptr, GL_STREAM_DRAW);
-  glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &uniformAlignment_);
+  if (caps.version >= 30) {
+    glGenVertexArrays(1, &vertexArray_);
+    glGenBuffers(1, &uniformRing_);
+    glBindBuffer(GL_UNIFORM_BUFFER, uniformRing_);
+    glBufferData(GL_UNIFORM_BUFFER, kUniformRingSize, nullptr, GL_STREAM_DRAW);
+    glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &uniformAlignment_);
+  } else {
+    // The corners in gl_VertexID's order: (0,0), (1,0), (0,1), (1,1).
+    static constexpr GLfloat kCorners[] = {0, 0, 1, 0, 0, 1, 1, 1};
+    glGenBuffers(1, &cornerBuffer_);
+    glBindBuffer(GL_ARRAY_BUFFER, cornerBuffer_);
+    glBufferData(GL_ARRAY_BUFFER, sizeof kCorners, kCorners, GL_STATIC_DRAW);
+  }
   blank_ = createTexture(1, 1, false);
   return blank_ != nullptr;
 }
@@ -169,19 +270,20 @@ bool Renderer::initialize() {
 std::unique_ptr<Effect> Renderer::createEffect(std::string_view source) {
   Egl::Current current(*egl_);
   using namespace shaders;
-  const GLuint program =
-      link(quadVertex_,
-           compile(GL_FRAGMENT_SHADER, {Prelude_glsl, Coverage_glsl,
-                                        Effect_glsl, source, EffectMain_glsl}),
-           true);
-  if (!program)
+  Program program =
+      link(effectVertex_,
+           compile(GL_FRAGMENT_SHADER,
+                   {Prelude_glsl, Coverage_glsl, EffectParams_glsl, Effect_glsl,
+                    source, EffectMain_glsl}),
+           ParameterBlock::Effect, true);
+  if (!program.id)
     return nullptr;
-  return std::unique_ptr<Effect>(new Effect(*this, program));
+  return std::unique_ptr<Effect>(new Effect(*this, std::move(program)));
 }
 
 Effect::~Effect() {
   Egl::Current current(*renderer_.egl_);
-  glDeleteProgram(program_);
+  glDeleteProgram(program_.id);
 }
 
 Renderer::~Renderer() {
@@ -198,9 +300,14 @@ Renderer::~Renderer() {
   glDeleteProgram(rect_.id);
   glDeleteProgram(encode_.id);
   glDeleteShader(quadVertex_);
+  glDeleteShader(effectVertex_);
   blank_.reset();
-  glDeleteVertexArrays(1, &vertexArray_);
-  glDeleteBuffers(1, &uniformRing_);
+  if (vertexArray_)
+    glDeleteVertexArrays(1, &vertexArray_);
+  if (uniformRing_)
+    glDeleteBuffers(1, &uniformRing_);
+  if (cornerBuffer_)
+    glDeleteBuffers(1, &cornerBuffer_);
 }
 
 std::shared_ptr<Texture>
@@ -220,13 +327,19 @@ Renderer::texture(const std::shared_ptr<gfx::Buffer> &buffer) {
     texture->target_ = egl_->externalOnly(dmabuf->format, dmabuf->modifier)
                            ? GL_TEXTURE_EXTERNAL_OES
                            : GL_TEXTURE_2D;
+    if (texture->target_ == GL_TEXTURE_EXTERNAL_OES && !textureExternal_.id)
+      return nullptr;
     glGenTextures(1, &texture->id_);
     glBindTexture(texture->target_, texture->id_);
     egl_->imageTargetTexture(texture->target_, image);
   } else if (const auto pixels = buffer->beginAccess()) {
+    const bool es3 = egl_->capabilities().version >= 30;
     const auto *format = uploadFormat(pixels->format);
     const auto *info = gfx::formatInfo(pixels->format);
-    if (!format || !info) {
+    // OpenGL ES 2.0 has 8-bit and 565 uploads only, and no swizzles.
+    if (!format || !info ||
+        (!es3 && (format->swapRedBlue || format->type == GL_HALF_FLOAT ||
+                  format->type == GL_UNSIGNED_INT_2_10_10_10_REV))) {
       buffer->endAccess();
       return nullptr;
     }
@@ -234,17 +347,20 @@ Renderer::texture(const std::shared_ptr<gfx::Buffer> &buffer) {
         new Texture(*this, buffer->width(), buffer->height(), !format->opaque));
     glGenTextures(1, &texture->id_);
     glBindTexture(GL_TEXTURE_2D, texture->id_);
-    if (format->opaque)
+    if (es3 && format->opaque)
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_ONE);
     if (format->swapRedBlue) {
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_BLUE);
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
     }
-    glPixelStorei(GL_UNPACK_ROW_LENGTH, pixels->stride / info->bytesPerPixel);
-    glTexImage2D(GL_TEXTURE_2D, 0, format->internal, buffer->width(),
-                 buffer->height(), 0, format->format, format->type,
-                 pixels->data);
-    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    // OpenGL ES 2.0 takes the format as the internal format.
+    glTexImage2D(GL_TEXTURE_2D, 0,
+                 es3 ? format->internal : static_cast<GLint>(format->format),
+                 buffer->width(), buffer->height(), 0, format->format,
+                 format->type, nullptr);
+    uploadBox(Rect(0, 0, buffer->width(), buffer->height()),
+              static_cast<const std::uint8_t *>(pixels->data), pixels->stride,
+              info->bytesPerPixel, format->format, format->type);
     buffer->endAccess();
   } else {
     return nullptr;
@@ -271,21 +387,39 @@ bool Renderer::upload(Texture &texture, gfx::Buffer &buffer,
   }
   Egl::Current current(*egl_);
   glBindTexture(GL_TEXTURE_2D, texture.id_);
-  glPixelStorei(GL_UNPACK_ROW_LENGTH, pixels->stride / info->bytesPerPixel);
   Region clipped = damage;
   clipped.intersect(Rect(0, 0, buffer.width(), buffer.height()));
-  for (const auto &box : clipped.boxes()) {
-    glPixelStorei(GL_UNPACK_SKIP_PIXELS, box.x1);
-    glPixelStorei(GL_UNPACK_SKIP_ROWS, box.y1);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, box.x1, box.y1, box.x2 - box.x1,
-                    box.y2 - box.y1, format->format, format->type,
-                    pixels->data);
-  }
-  glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-  glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
-  glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+  for (const auto &box : clipped.boxes())
+    uploadBox(Rect(box.x1, box.y1, box.x2 - box.x1, box.y2 - box.y1),
+              static_cast<const std::uint8_t *>(pixels->data), pixels->stride,
+              info->bytesPerPixel, format->format, format->type);
   buffer.endAccess();
   return true;
+}
+
+void Renderer::uploadBox(const Rect &box, const std::uint8_t *pixels,
+                         int stride, int bytesPerPixel, GLenum format,
+                         GLenum type) const {
+  if (box.isEmpty())
+    return;
+  const std::uint8_t *first = pixels + static_cast<std::ptrdiff_t>(box.y) * stride +
+                              static_cast<std::ptrdiff_t>(box.x) * bytesPerPixel;
+  if (egl_->capabilities().unpackRowLength) {
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, stride / bytesPerPixel);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, box.x, box.y, box.width, box.height,
+                    format, type, first);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    return;
+  }
+  // Rows packed tight upload at once; others one row at a time.
+  if (stride == box.width * bytesPerPixel || box.height == 1) {
+    glTexSubImage2D(GL_TEXTURE_2D, 0, box.x, box.y, box.width, box.height,
+                    format, type, first);
+    return;
+  }
+  for (int row = 0; row < box.height; ++row)
+    glTexSubImage2D(GL_TEXTURE_2D, 0, box.x, box.y + row, box.width, 1, format,
+                    type, first + static_cast<std::ptrdiff_t>(row) * stride);
 }
 
 std::unique_ptr<Texture> Renderer::createTexture(int width, int height,
@@ -293,11 +427,22 @@ std::unique_ptr<Texture> Renderer::createTexture(int width, int height,
   if (width <= 0 || height <= 0)
     return nullptr;
   Egl::Current current(*egl_);
+  const auto &caps = egl_->capabilities();
+  if (highPrecision && !caps.halfFloatTarget) {
+    // Linear composition at 8 bits: dark gradients band, nothing breaks.
+    if (!std::exchange(warnedPrecision_, true))
+      logInfo("GLES renderer: no FP16 targets; linear layers use 8 bits.");
+    highPrecision = false;
+  }
   std::unique_ptr<Texture> texture(new Texture(*this, width, height, true));
   glGenTextures(1, &texture->id_);
   glBindTexture(GL_TEXTURE_2D, texture->id_);
-  glTexStorage2D(GL_TEXTURE_2D, 1, highPrecision ? GL_RGBA16F : GL_RGBA8, width,
-                 height);
+  if (caps.version >= 30)
+    glTexStorage2D(GL_TEXTURE_2D, 1, highPrecision ? GL_RGBA16F : GL_RGBA8,
+                   width, height);
+  else
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, nullptr);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   glGenFramebuffers(1, &texture->framebuffer_);
@@ -346,7 +491,14 @@ GLuint Renderer::framebufferFor(gfx::Buffer &buffer) {
   return framebuffer;
 }
 
-void Renderer::bindParameters(const void *data, GLsizeiptr size) {
+void Renderer::setParameters(const Program &program, const void *data,
+                             GLsizeiptr size) {
+  if (egl_->capabilities().version < 30) {
+    const auto *slots = static_cast<const GLfloat *>(data);
+    for (const auto &uniform : program.uniforms)
+      glUniform4fv(uniform.location, uniform.count, slots + 4 * uniform.slot);
+    return;
+  }
   GLintptr offset = (uniformOffset_ + uniformAlignment_ - 1) /
                     uniformAlignment_ * uniformAlignment_;
   glBindBuffer(GL_UNIFORM_BUFFER, uniformRing_);
@@ -392,7 +544,13 @@ Pass::Pass(Renderer &renderer, GLuint framebuffer, int width, int height,
   glViewport(0, 0, width, height);
   glEnable(GL_SCISSOR_TEST);
   glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-  glBindVertexArray(renderer.vertexArray_);
+  if (renderer.vertexArray_) {
+    glBindVertexArray(renderer.vertexArray_);
+  } else {
+    glBindBuffer(GL_ARRAY_BUFFER, renderer.cornerBuffer_);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+  }
 }
 
 void Pass::forEachDamage(const Mat3 &transform, auto &&draw) {
@@ -436,10 +594,10 @@ void Pass::drawEffect(Effect &effect, Texture *image, Texture *image1,
   Texture &first = image ? *image : *renderer_->blank_;
   const EffectParams params =
       effectParams(projection_, draw, first.width_, first.height_);
-  glUseProgram(effect.program_);
+  glUseProgram(effect.program_.id);
   bind(GL_TEXTURE1, image1 ? *image1 : *renderer_->blank_, Filter::Linear);
   bind(GL_TEXTURE0, first, draw.filter);
-  renderer_->bindParameters(&params, sizeof params);
+  renderer_->setParameters(effect.program_, &params, sizeof params);
   if (draw.blend)
     glEnable(GL_BLEND);
   else
@@ -449,14 +607,17 @@ void Pass::drawEffect(Effect &effect, Texture *image, Texture *image1,
 }
 
 void Pass::drawTexture(Texture &texture, const TextureDraw &draw) {
-  const QuadParams params =
+  QuadParams params =
       textureParams(projection_, draw, texture.width_, texture.height_);
+  // Opaque pixels may carry anything in their alpha channel; without
+  // swizzles (OpenGL ES 2.0) the shader sets it.
+  params.color[3] = texture.alpha_ ? 0.0f : 1.0f;
   auto &program = texture.target_ == GL_TEXTURE_EXTERNAL_OES
                       ? renderer_->textureExternal_
                       : renderer_->texture2d_;
   glUseProgram(program.id);
   bind(GL_TEXTURE0, texture, draw.filter);
-  renderer_->bindParameters(&params, sizeof params);
+  renderer_->setParameters(program, &params, sizeof params);
   if (texture.alpha_ || draw.opacity < 1 || rounded(draw.quad.radii))
     glEnable(GL_BLEND);
   else
@@ -468,7 +629,7 @@ void Pass::drawTexture(Texture &texture, const TextureDraw &draw) {
 void Pass::drawRect(const RectDraw &draw) {
   const QuadParams params = rectParams(projection_, draw);
   glUseProgram(renderer_->rect_.id);
-  renderer_->bindParameters(&params, sizeof params);
+  renderer_->setParameters(renderer_->rect_, &params, sizeof params);
   if (draw.color.a < 1 || rounded(draw.quad.radii))
     glEnable(GL_BLEND);
   else
@@ -481,7 +642,7 @@ void Pass::encode(Texture &linear, const Encoding &encoding) {
   const EncodeParams params = encodeParams(encoding);
   glUseProgram(renderer_->encode_.id);
   bind(GL_TEXTURE0, linear, Filter::Nearest);
-  renderer_->bindParameters(&params, sizeof params);
+  renderer_->setParameters(renderer_->encode_, &params, sizeof params);
   glDisable(GL_BLEND);
   forEachDamage(
       Mat3::scale(static_cast<float>(width_), static_cast<float>(height_)),
@@ -496,10 +657,18 @@ bool Pass::read(const Rect &rect, gfx::MemoryBuffer &into) {
   const auto pixels = into.beginAccess();
   if (!pixels || pixels->format != DRM_FORMAT_ABGR8888)
     return false;
-  glPixelStorei(GL_PACK_ROW_LENGTH, into.stride() / 4);
-  glReadPixels(rect.x, rect.y, rect.width, rect.height, GL_RGBA,
-               GL_UNSIGNED_BYTE, into.data());
-  glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+  if (renderer_->egl_->capabilities().packRowLength) {
+    glPixelStorei(GL_PACK_ROW_LENGTH, into.stride() / 4);
+    glReadPixels(rect.x, rect.y, rect.width, rect.height, GL_RGBA,
+                 GL_UNSIGNED_BYTE, into.data());
+    glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+  } else {
+    auto *rows = static_cast<std::uint8_t *>(into.data());
+    for (int row = 0; row < rect.height; ++row)
+      glReadPixels(rect.x, rect.y + row, rect.width, 1, GL_RGBA,
+                   GL_UNSIGNED_BYTE,
+                   rows + static_cast<std::ptrdiff_t>(row) * into.stride());
+  }
   return glGetError() == GL_NO_ERROR;
 }
 

@@ -23,7 +23,8 @@ built from clearly divided source areas.
 - **Animation and effects as core features,** not workarounds: node transforms with
   perspective, group opacity, snapshots that work for every client, mesh deformation,
   and a shader effect chain per node. See [Animation and effects](#animation-and-effects).
-- **Two renderers:** OpenGL ES 3.2 and Vulkan, chosen at run time.
+- **Two renderers:** OpenGL ES (3.2 down to 2.0, for old GPUs) and Vulkan, chosen at run
+  time.
 - **No compatibility shims.** One version of each dependency, no `#if HAS_FEATURE`
   switches inside a library. The only build-time choice is which session libraries to
   build.
@@ -70,7 +71,7 @@ KrakenWX/
 │   ├── core/                  event loop, signals, logging, stall trace, geometry, loop tasks
 │   ├── gfx/                   formats + modifiers, buffers, dmabuf, GBM allocator, sync timelines
 │   ├── render/
-│   │   ├── gles/              OpenGL ES 3.2 renderer (EGL)
+│   │   ├── gles/              OpenGL ES 2.0–3.2 renderer (EGL)
 │   │   ├── vulkan/            Vulkan renderer
 │   │   └── shaders/           one shader source for both renderers
 │   ├── anim/                  presentation clock, springs, curves, property animations
@@ -144,14 +145,23 @@ Format sets carry modifiers. `Allocator` is GBM. `SyncTimeline` wraps DRM syncob
 timelines for client acquire/release points and KMS in/out fences.
 
 ### render
-Two renderers, `gles::Renderer` (OpenGL ES 3.2 on EGL) and `vulkan::Renderer`, both
+Two renderers, `gles::Renderer` (OpenGL ES on EGL) and `vulkan::Renderer`, both
 satisfying one `Renderer` concept. LunaDash already builds renderers by composition
 rather than virtual hierarchies (`Templates::RendererTemplate`); KrakenWX keeps that:
 scene rendering is instantiated for each renderer and the choice is made once per frame
 through a `std::variant`, so draws never go through virtual calls.
 
-Shaders have one source written in GLSL ES 3.20 with a small prelude. The GLES renderer
-embeds the text; the Vulkan renderer compiles it to SPIR-V at build time with `glslc`.
+Shaders have one source with a small prelude: GLSL ES 3.20 for Vulkan, which compiles it
+to SPIR-V at build time with `glslc`, and for OpenGL ES 3.1 and 3.2. Shaders declare their
+interface with the prelude's macros (`PARAMS`, `BINDING`, `VARYING_IN`/`VARYING_OUT`,
+`FRAGMENT_OUTPUT`, `UNIT_CORNER`), so the same text also compiles as GLSL ES 3.00 (the
+renderer binds samplers and the parameter block by name) and GLSL ES 1.00 for OpenGL ES
+2.0 (the parameter block is a uniform struct, the quad's corners a vertex attribute).
+`Egl` takes the newest context the driver gives, from 3.2 down to 2.0
+(`KRAKENWX_GLES_VERSION` caps it), and reports what is missing; the renderer adapts:
+without FP16 targets linear composition is 8-bit, without native fences it waits with
+`glFinish` and on the CPU, without unpack or pack row lengths it copies row by row, and
+without external images it does not offer formats that need them.
 
 Rendering is in linear light into FP16 targets when an output is HDR or wide-gamut; a final
 encode pass writes PQ or sRGB into the scanout format. Night light, CTM and gamma are

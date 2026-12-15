@@ -8,8 +8,8 @@ PARAMS EncodeParams {
 
 BINDING(0) uniform sampler2D image;
 
-layout(location = 0) in vec2 uv;
-layout(location = 0) out vec4 color;
+VARYING_IN(0) vec2 uv;
+FRAGMENT_OUTPUT
 
 void main() {
   vec4 c = texture(image, uv);
@@ -21,5 +21,5 @@ void main() {
     rgb = linearToSrgb(rgb);
   else if (transfer == TRANSFER_PQ)
     rgb = linearToPq(rgb);
-  color = vec4(rgb * c.a, c.a);
+  fragColor = vec4(rgb * c.a, c.a);
 }
